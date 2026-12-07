@@ -11,6 +11,7 @@ import {
   LogOut,
   UserCircle,
   KeyRound,
+  FileCode2,
   ChevronRight,
 } from "lucide-react";
 import { AuthUser, ActivityItem } from "@/types";
@@ -95,7 +96,13 @@ export function TopNav({
             onClick: () => router.push("/student/profile"),
           },
         ]
-      : []),
+      : [
+          {
+            label: "API Documentation",
+            icon: <FileCode2 className="h-4 w-4" />,
+            onClick: () => router.push("/docs"),
+          },
+        ]),
     {
       label: "Change Password",
       icon: <KeyRound className="h-4 w-4" />,
