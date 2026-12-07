@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutGrid,
@@ -13,7 +14,6 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  GraduationCap,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -108,9 +108,14 @@ export function Sidebar({
             onClick={isMobile ? onCloseMobile : undefined}
             className="flex items-center gap-2.5 min-w-0"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1d6b52] text-white shadow-[0_2px_6px_rgba(29,107,82,0.2)]">
-              <GraduationCap className="h-[19px] w-[19px]" />
-            </span>
+            <Image
+              src="/images/studentos-logo.png"
+              alt="StudentOS logo"
+              width={38}
+              height={38}
+              priority
+              className="h-[38px] w-[38px] shrink-0 rounded-full object-cover shadow-[0_2px_6px_rgba(28,29,31,0.08)]"
+            />
             {!isCompact && (
               <div className="min-w-0">
                 <span className="block text-[16px] font-semibold tracking-[-0.02em] text-[#1c1d1f] leading-none">
