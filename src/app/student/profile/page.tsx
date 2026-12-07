@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ProfileSkeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { getCached, invalidateCache, setCached } from "@/lib/query-cache";
 import { Student } from "@/types";
 import { formatDate } from "@/lib/utils";
 
@@ -27,24 +28,29 @@ export default function StudentProfilePage() {
   const { updateCurrentUser } = useAuth();
   const { showToast } = useToast();
 
-  const [student, setStudent] = useState<Student | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialProfile = getCached<{ data: Student }>("/api/student/me")?.data ?? null;
+  const [student, setStudent] = useState<Student | null>(initialProfile);
+  const [loading, setLoading] = useState(initialProfile === null);
   const [saving, setSaving] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [emergencyContact, setEmergencyContact] = useState("");
+  const [firstName, setFirstName] = useState(initialProfile?.firstName ?? "");
+  const [lastName, setLastName] = useState(initialProfile?.lastName ?? "");
+  const [phone, setPhone] = useState(initialProfile?.phone ?? "");
+  const [address, setAddress] = useState(initialProfile?.address ?? "");
+  const [emergencyContact, setEmergencyContact] = useState(
+    initialProfile?.emergencyContact ?? ""
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await apiFetch<{ data: Student }>("/api/student/me");
-        if (!active) return;
+        const res = await apiFetch<{ data: Student }>("/api/student/me", {
+          signal: controller.signal,
+        });
+        setCached("/api/student/me", res);
         const s = res.data;
         setStudent(s);
         setFirstName(s.firstName);
@@ -53,21 +59,18 @@ export default function StudentProfilePage() {
         setAddress(s.address);
         setEmergencyContact(s.emergencyContact);
       } catch (err) {
-        if (active) {
-          showToast(
-            err instanceof ApiClientError
-              ? err.message
-              : "Failed to load profile",
-            "error"
-          );
-        }
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load profile",
+          "error"
+        );
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [showToast]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -91,6 +94,8 @@ export default function StudentProfilePage() {
           emergencyContact: emergencyContact.trim() || "Not provided",
         }),
       });
+      setCached("/api/student/me", res);
+      invalidateCache("/api/student");
       setStudent(res.data);
       updateCurrentUser({
         name: `${res.data.firstName} ${res.data.lastName}`,
