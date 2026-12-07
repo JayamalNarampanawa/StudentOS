@@ -25,6 +25,7 @@ import {
 import { EnrollmentTrendChart } from "@/components/dashboard/EnrollmentTrendChart";
 import { AcademicCalendarCard } from "@/components/dashboard/AcademicCalendarCard";
 import { apiFetch } from "@/lib/api-client";
+import { getCached, setCached } from "@/lib/query-cache";
 import { Student } from "@/types";
 
 interface DashboardResponse {
@@ -50,8 +51,12 @@ const DEPT_COLORS = ["#d97736", "#1d6b52", "#3b82f6", "#22864d"];
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [data, setData] = useState<DashboardResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardResponse | null>(() =>
+    getCached<DashboardResponse>("/api/dashboard/stats")
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<DashboardResponse>("/api/dashboard/stats") === null
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,6 +65,7 @@ export default function DashboardPage() {
         const res = await apiFetch<DashboardResponse>("/api/dashboard/stats", {
           signal: controller.signal,
         });
+        setCached("/api/dashboard/stats", res);
         setData(res);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;

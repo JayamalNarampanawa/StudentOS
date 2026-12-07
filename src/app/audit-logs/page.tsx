@@ -13,6 +13,7 @@ import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { getCached, setCached } from "@/lib/query-cache";
 
 interface AuditLogRow {
   id: string;
@@ -33,24 +34,35 @@ const ENTITY_COLORS: Record<string, string> = {
 
 export default function AuditLogsPage() {
   const { showToast } = useToast();
-  const [logs, setLogs] = useState<AuditLogRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [logs, setLogs] = useState<AuditLogRow[]>(
+    () =>
+      getCached<{ data: AuditLogRow[] }>("/api/audit-logs?limit=50")?.data ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => getCached<{ data: AuditLogRow[] }>("/api/audit-logs?limit=50") === null
+  );
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 250);
   const [entityType, setEntityType] = useState("ALL");
 
   const fetchLogs = useCallback(
     async (signal?: AbortSignal) => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams({ limit: "50" });
-        if (entityType !== "ALL") params.set("entityType", entityType);
-        if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
+      const params = new URLSearchParams({ limit: "50" });
+      if (entityType !== "ALL") params.set("entityType", entityType);
+      if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
+      const url = `/api/audit-logs?${params.toString()}`;
 
-        const res = await apiFetch<{ data: AuditLogRow[] }>(
-          `/api/audit-logs?${params.toString()}`,
-          { signal }
-        );
+      const cached = getCached<{ data: AuditLogRow[] }>(url);
+      if (cached) {
+        setLogs(cached.data);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
+      try {
+        const res = await apiFetch<{ data: AuditLogRow[] }>(url, { signal });
+        setCached(url, res);
         setLogs(res.data);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;

@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { StatCardSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import { apiFetch } from "@/lib/api-client";
+import { getCached, setCached } from "@/lib/query-cache";
 import { Course, Enrollment, Student } from "@/types";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -31,10 +32,18 @@ interface StudentCourseRow {
 }
 
 export default function StudentCoursesPage() {
-  const [student, setStudent] = useState<Student | null>(null);
-  const [rows, setRows] = useState<StudentCourseRow[]>([]);
-  const [catalog, setCatalog] = useState<Course[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedProfile = getCached<{ data: Student }>("/api/student/me")?.data ?? null;
+  const cachedCourses =
+    getCached<{ data: StudentCourseRow[] }>("/api/student/courses")?.data ?? [];
+  const cachedCatalog =
+    getCached<{ data: Course[] }>("/api/courses?limit=50")?.data ?? [];
+
+  const [student, setStudent] = useState<Student | null>(cachedProfile);
+  const [rows, setRows] = useState<StudentCourseRow[]>(cachedCourses);
+  const [catalog, setCatalog] = useState<Course[]>(cachedCatalog);
+  const [loading, setLoading] = useState(
+    cachedProfile === null && cachedCourses.length === 0
+  );
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"enrolled" | "catalog">("enrolled");
   const [selectedCourse, setSelectedCourse] = useState<{
@@ -43,28 +52,33 @@ export default function StudentCoursesPage() {
   } | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
         const [profileRes, coursesRes, catalogRes] = await Promise.all([
-          apiFetch<{ data: Student }>("/api/student/me"),
-          apiFetch<{ data: StudentCourseRow[] }>("/api/student/courses"),
-          apiFetch<{ data: Course[] }>("/api/courses?limit=50"),
+          apiFetch<{ data: Student }>("/api/student/me", {
+            signal: controller.signal,
+          }),
+          apiFetch<{ data: StudentCourseRow[] }>("/api/student/courses", {
+            signal: controller.signal,
+          }),
+          apiFetch<{ data: Course[] }>("/api/courses?limit=50", {
+            signal: controller.signal,
+          }),
         ]);
-        if (active) {
-          setStudent(profileRes.data);
-          setRows(coursesRes.data);
-          setCatalog(catalogRes.data);
-        }
-      } catch {
-        // Handled by empty state
+        setCached("/api/student/me", profileRes);
+        setCached("/api/student/courses", coursesRes);
+        setCached("/api/courses?limit=50", catalogRes);
+        setStudent(profileRes.data);
+        setRows(coursesRes.data);
+        setCatalog(catalogRes.data);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
 
   const filteredRows = useMemo(() => {

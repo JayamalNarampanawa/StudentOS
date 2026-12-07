@@ -31,6 +31,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useData } from "@/context/DataContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { getCached, invalidateCache, setCached } from "@/lib/query-cache";
 import {
   Course,
   EnrollmentStatus,
@@ -86,16 +87,28 @@ export default function EnrollmentsPage() {
   const { showToast } = useToast();
   const { refreshActivities } = useData();
 
-  const [rows, setRows] = useState<EnrollmentRow[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    page: 1,
-    limit: PAGE_SIZE,
-    total: 0,
-    totalPages: 1,
-  });
-  const [loading, setLoading] = useState(true);
+  const initialCache = getCached<{
+    data: EnrollmentRow[];
+    pagination: PaginationMeta;
+  }>(`/api/enrollments?page=1&limit=${PAGE_SIZE}`);
+  const [rows, setRows] = useState<EnrollmentRow[]>(initialCache?.data ?? []);
+  const [students, setStudents] = useState<Student[]>(
+    () =>
+      getCached<{ data: Student[] }>("/api/students?status=ACTIVE&limit=100")
+        ?.data ?? []
+  );
+  const [courses, setCourses] = useState<Course[]>(
+    () => getCached<{ data: Course[] }>("/api/courses?limit=100")?.data ?? []
+  );
+  const [pagination, setPagination] = useState<PaginationMeta>(
+    initialCache?.pagination ?? {
+      page: 1,
+      limit: PAGE_SIZE,
+      total: 0,
+      totalPages: 1,
+    }
+  );
+  const [loading, setLoading] = useState(initialCache === null);
   const [saving, setSaving] = useState(false);
 
   const [query, setQuery] = useState("");
@@ -120,20 +133,33 @@ export default function EnrollmentsPage() {
 
   const fetchEnrollments = useCallback(
     async (signal?: AbortSignal) => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams({
-          page: String(page),
-          limit: String(PAGE_SIZE),
-        });
-        if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
-        if (courseFilter !== "ALL") params.set("courseId", courseFilter);
-        if (statusFilter !== "ALL") params.set("status", statusFilter);
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(PAGE_SIZE),
+      });
+      if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
+      if (courseFilter !== "ALL") params.set("courseId", courseFilter);
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+      const url = `/api/enrollments?${params.toString()}`;
 
+      const cached = getCached<{
+        data: EnrollmentRow[];
+        pagination: PaginationMeta;
+      }>(url);
+      if (cached) {
+        setRows(cached.data);
+        setPagination(cached.pagination);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
+      try {
         const res = await apiFetch<{
           data: EnrollmentRow[];
           pagination: PaginationMeta;
-        }>(`/api/enrollments?${params.toString()}`, { signal });
+        }>(url, { signal });
+        setCached(url, res);
         setRows(res.data);
         setPagination(res.pagination);
       } catch (err) {
@@ -153,10 +179,14 @@ export default function EnrollmentsPage() {
 
   const fetchLookups = useCallback(async () => {
     try {
+      const stuUrl = "/api/students?status=ACTIVE&limit=100";
+      const crsUrl = "/api/courses?limit=100";
       const [stuRes, crsRes] = await Promise.all([
-        apiFetch<{ data: Student[] }>("/api/students?status=ACTIVE&limit=100"),
-        apiFetch<{ data: Course[] }>("/api/courses?limit=100"),
+        apiFetch<{ data: Student[] }>(stuUrl),
+        apiFetch<{ data: Course[] }>(crsUrl),
       ]);
+      setCached(stuUrl, stuRes);
+      setCached(crsUrl, crsRes);
       setStudents(stuRes.data);
       setCourses(crsRes.data);
     } catch {
@@ -202,6 +232,7 @@ export default function EnrollmentsPage() {
       });
       showToast("Student enrolled successfully");
       setEnrollOpen(false);
+      invalidateCache("/api/enrollments", "/api/students", "/api/courses", "/api/dashboard", "/api/audit-logs");
       await Promise.all([
         fetchEnrollments(),
         fetchLookups(),
@@ -242,6 +273,7 @@ export default function EnrollmentsPage() {
         `Updated ${editingRow.student.firstName}'s record in ${editingRow.course.code}`
       );
       setEditingRow(null);
+      invalidateCache("/api/enrollments", "/api/students", "/api/dashboard", "/api/audit-logs");
       await Promise.all([fetchEnrollments(), refreshActivities()]);
     } catch (err) {
       showToast(
@@ -265,6 +297,7 @@ export default function EnrollmentsPage() {
         "info"
       );
       setDeleteTarget(null);
+      invalidateCache("/api/enrollments", "/api/students", "/api/courses", "/api/dashboard", "/api/audit-logs");
       await Promise.all([
         fetchEnrollments(),
         fetchLookups(),
