@@ -20,6 +20,7 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
+import { StatCardSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { Course, Enrollment, Student } from "@/types";
 import { cn, formatDate } from "@/lib/utils";
@@ -257,35 +258,43 @@ export default function StudentCoursesPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Enrolled Courses"
-          value={loading ? "—" : rows.length}
-          icon={<BookOpen className="h-[18px] w-[18px]" />}
-          iconTone="peach"
-          trend="Fall 2026"
-          trendTone="peach"
-          helper={student?.department}
-        />
-        <StatCard
-          label="Total Credits"
-          value={loading ? "—" : totalCredits}
-          icon={<Clock className="h-[18px] w-[18px]" />}
-          iconTone="charcoal"
-          trend="Full-time load"
-          trendTone="neutral"
-          helper={student?.cohort}
-        />
-        <StatCard
-          label="Cumulative GPA"
-          value={student ? student.gpa.toFixed(2) : "—"}
-          icon={<Award className="h-[18px] w-[18px]" />}
-          iconTone="emerald"
-          trend={`${student?.attendanceRate ?? 0}% attendance`}
-          trendTone="positive"
-          helper="Good standing"
-        />
-      </div>
+      {loading ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <StatCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard
+            label="Enrolled Courses"
+            value={rows.length}
+            icon={<BookOpen className="h-[18px] w-[18px]" />}
+            iconTone="peach"
+            trend="Fall 2026"
+            trendTone="peach"
+            helper={student?.department}
+          />
+          <StatCard
+            label="Total Credits"
+            value={totalCredits}
+            icon={<Clock className="h-[18px] w-[18px]" />}
+            iconTone="charcoal"
+            trend="Full-time load"
+            trendTone="neutral"
+            helper={student?.cohort}
+          />
+          <StatCard
+            label="Cumulative GPA"
+            value={student ? student.gpa.toFixed(2) : "—"}
+            icon={<Award className="h-[18px] w-[18px]" />}
+            iconTone="emerald"
+            trend={`${student?.attendanceRate ?? 0}% attendance`}
+            trendTone="positive"
+            helper="Good standing"
+          />
+        </div>
+      )}
 
       <section className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -328,35 +337,31 @@ export default function StudentCoursesPage() {
           />
         </div>
 
-        {tab === "enrolled" ? (
+        {loading ? (
+          <TableSkeleton rows={4} columns={5} />
+        ) : tab === "enrolled" ? (
           <DataTable
             columns={enrolledColumns}
             data={filteredRows}
             rowKey={(row) => row.enrollment.id}
             onRowClick={(row) => setSelectedCourse(row)}
             emptyState={
-              loading ? (
-                <div className="py-14 text-center text-[13.5px] text-[#75787c]">
-                  Loading your courses...
-                </div>
-              ) : (
-                <EmptyState
-                  icon={<Search className="h-5 w-5" />}
-                  title="No matching courses"
-                  description={
-                    query
-                      ? "No enrolled courses match your search query."
-                      : "You are not currently enrolled in any courses."
-                  }
-                  action={
-                    query ? (
-                      <Button variant="secondary" onClick={() => setQuery("")}>
-                        Clear search
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              )
+              <EmptyState
+                icon={<Search className="h-5 w-5" />}
+                title="No matching courses"
+                description={
+                  query
+                    ? "No enrolled courses match your search query."
+                    : "You are not currently enrolled in any courses."
+                }
+                action={
+                  query ? (
+                    <Button variant="secondary" onClick={() => setQuery("")}>
+                      Clear search
+                    </Button>
+                  ) : undefined
+                }
+              />
             }
           />
         ) : (

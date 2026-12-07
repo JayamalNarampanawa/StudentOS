@@ -9,55 +9,66 @@ export async function GET(req: NextRequest) {
   try {
     await requireAuth(req, ["ADMIN"]);
 
-    const [students, courses, activeEnrollmentsCount, recentLogs] =
-      await Promise.all([
-        prisma.student.findMany({
-          include: {
-            user: { select: { email: true } },
-            enrollments: {
-              where: { status: "ENROLLED" },
-            },
+    const [
+      totalStudents,
+      activeStudents,
+      studentStats,
+      departmentGroups,
+      openCourses,
+      totalCourses,
+      seatStats,
+      activeEnrollmentsCount,
+      recentStudentRows,
+      recentLogs,
+    ] = await Promise.all([
+      prisma.student.count(),
+      prisma.student.count({ where: { status: "ACTIVE" } }),
+      prisma.student.aggregate({
+        _avg: { gpa: true, attendanceRate: true },
+      }),
+      prisma.student.groupBy({
+        by: ["department"],
+        _count: { _all: true },
+      }),
+      prisma.course.count({ where: { status: "OPEN" } }),
+      prisma.course.count(),
+      prisma.course.aggregate({
+        where: { status: { notIn: ["ARCHIVED", "DRAFT"] } },
+        _sum: { capacity: true },
+      }),
+      prisma.enrollment.count({ where: { status: "ENROLLED" } }),
+      prisma.student.findMany({
+        take: 6,
+        include: {
+          user: { select: { email: true } },
+          enrollments: {
+            where: { status: "ENROLLED" },
           },
-          orderBy: { createdAt: "desc" },
-        }),
-        prisma.course.findMany(),
-        prisma.enrollment.count({ where: { status: "ENROLLED" } }),
-        prisma.auditLog.findMany({
-          orderBy: { createdAt: "desc" },
-          take: 10,
-        }),
-      ]);
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.auditLog.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      }),
+    ]);
 
-    const totalStudents = students.length;
-    const activeStudents = students.filter((s) => s.status === "ACTIVE").length;
-    const openCourses = courses.filter((c) => c.status === "OPEN").length;
-    const totalCourses = courses.length;
-    const totalSeats = courses
-      .filter((c) => c.status !== "ARCHIVED" && c.status !== "DRAFT")
-      .reduce((acc, c) => acc + c.capacity, 0);
+    const totalSeats = seatStats._sum.capacity ?? 0;
+    const avgAttendance = Math.round(studentStats._avg.attendanceRate ?? 0);
+    const avgGpa = (studentStats._avg.gpa ?? 0).toFixed(2);
 
-    const avgAttendance =
-      totalStudents > 0
-        ? Math.round(
-            students.reduce((acc, s) => acc + s.attendanceRate, 0) /
-              totalStudents
-          )
-        : 0;
-    const avgGpa =
-      totalStudents > 0
-        ? (
-            students.reduce((acc, s) => acc + s.gpa, 0) / totalStudents
-          ).toFixed(2)
-        : "0.00";
+    const deptCountMap = new Map(
+      departmentGroups.map((g) => [g.department, g._count._all])
+    );
 
     const departmentBreakdown = DEPARTMENTS.map((dept) => {
-      const count = students.filter((s) => s.department === dept).length;
+      const count = deptCountMap.get(dept) ?? 0;
       const pct =
         totalStudents > 0 ? Math.round((count / totalStudents) * 100) : 0;
       return { department: dept, count, pct };
     });
 
-    const recentStudents = students.slice(0, 6).map(serializeStudent);
+    const recentStudents = recentStudentRows.map(serializeStudent);
 
     const activities = recentLogs.map((log) => ({
       id: log.id,

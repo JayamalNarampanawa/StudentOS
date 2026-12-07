@@ -26,6 +26,13 @@ export function Pagination({
   const start = (currentPage - 1) * pageSize + 1;
   const end = Math.min(currentPage * pageSize, totalItems);
 
+  const handlePageSelect = (nextPage: number) => {
+    onPageChange(nextPage);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const pages: number[] = [];
   for (let i = 1; i <= totalPages; i += 1) {
     pages.push(i);
@@ -49,7 +56,7 @@ export function Pagination({
           <button
             type="button"
             disabled={currentPage <= 1}
-            onClick={() => onPageChange(currentPage - 1)}
+            onClick={() => handlePageSelect(currentPage - 1)}
             aria-label="Previous page"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#eae8e1] bg-white text-[#5c5f62] hover:bg-[#faf9f6] hover:text-[#1c1d1f] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >
@@ -60,7 +67,7 @@ export function Pagination({
             <button
               key={page}
               type="button"
-              onClick={() => onPageChange(page)}
+              onClick={() => handlePageSelect(page)}
               aria-current={page === currentPage ? "page" : undefined}
               className={cn(
                 "inline-flex h-8 min-w-[32px] px-2 items-center justify-center rounded-full text-[13px] font-medium tabular-nums transition-colors cursor-pointer",
@@ -76,7 +83,7 @@ export function Pagination({
           <button
             type="button"
             disabled={currentPage >= totalPages}
-            onClick={() => onPageChange(currentPage + 1)}
+            onClick={() => handlePageSelect(currentPage + 1)}
             aria-label="Next page"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#eae8e1] bg-white text-[#5c5f62] hover:bg-[#faf9f6] hover:text-[#1c1d1f] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
           >

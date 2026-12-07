@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Users,
@@ -17,10 +18,31 @@ import { StatCard } from "@/components/ui/StatCard";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { Avatar } from "@/components/ui/Avatar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { EnrollmentTrendChart } from "@/components/dashboard/EnrollmentTrendChart";
-import { AcademicCalendarCard } from "@/components/dashboard/AcademicCalendarCard";
+import {
+  CalendarSkeleton,
+  ChartSkeleton,
+  Skeleton,
+  StatCardSkeleton,
+  TableSkeleton,
+} from "@/components/ui/Skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { Student } from "@/types";
+
+const EnrollmentTrendChart = dynamic(
+  () =>
+    import("@/components/dashboard/EnrollmentTrendChart").then(
+      (mod) => mod.EnrollmentTrendChart
+    ),
+  { loading: () => <ChartSkeleton /> }
+);
+
+const AcademicCalendarCard = dynamic(
+  () =>
+    import("@/components/dashboard/AcademicCalendarCard").then(
+      (mod) => mod.AcademicCalendarCard
+    ),
+  { loading: () => <CalendarSkeleton /> }
+);
 
 interface DashboardResponse {
   metrics: {
@@ -49,20 +71,20 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await apiFetch<DashboardResponse>("/api/dashboard/stats");
-        if (active) setData(res);
-      } catch {
-        // Error handled gracefully by empty/loading fallback
+        const res = await apiFetch<DashboardResponse>("/api/dashboard/stats", {
+          signal: controller.signal,
+        });
+        setData(res);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
 
   const metrics = data?.metrics ?? {
@@ -265,44 +287,52 @@ export default function DashboardPage() {
 
       {/* 4 Tactile KPI Stat Cards */}
       <section aria-label="Key academic statistics">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Total Students"
-            value={loading ? "—" : metrics.totalStudents}
-            icon={<Users className="h-[18px] w-[18px]" />}
-            iconTone="peach"
-            trend={loading ? "..." : `${metrics.activeStudents} active`}
-            trendTone="positive"
-            helper="4 departments"
-          />
-          <StatCard
-            label="Active Courses"
-            value={loading ? "—" : metrics.openCourses}
-            icon={<BookOpen className="h-[18px] w-[18px]" />}
-            iconTone="emerald"
-            trend={loading ? "..." : `${metrics.totalCourses} total`}
-            trendTone="peach"
-            helper={`${metrics.totalSeats} seats`}
-          />
-          <StatCard
-            label="Active Enrollments"
-            value={loading ? "—" : metrics.activeEnrollments}
-            icon={<ClipboardCheck className="h-[18px] w-[18px]" />}
-            iconTone="charcoal"
-            trend="Live DB"
-            trendTone="positive"
-            helper="Current semester"
-          />
-          <StatCard
-            label="Attendance Rate"
-            value={loading ? "—" : `${metrics.avgAttendance}%`}
-            icon={<TrendingUp className="h-[18px] w-[18px]" />}
-            iconTone="mint"
-            trend={loading ? "..." : `Avg GPA ${metrics.avgGpa}`}
-            trendTone="positive"
-            helper="Good standing"
-          />
-        </div>
+        {loading ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <StatCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Total Students"
+              value={metrics.totalStudents}
+              icon={<Users className="h-[18px] w-[18px]" />}
+              iconTone="peach"
+              trend={`${metrics.activeStudents} active`}
+              trendTone="positive"
+              helper="4 departments"
+            />
+            <StatCard
+              label="Active Courses"
+              value={metrics.openCourses}
+              icon={<BookOpen className="h-[18px] w-[18px]" />}
+              iconTone="emerald"
+              trend={`${metrics.totalCourses} total`}
+              trendTone="peach"
+              helper={`${metrics.totalSeats} seats`}
+            />
+            <StatCard
+              label="Active Enrollments"
+              value={metrics.activeEnrollments}
+              icon={<ClipboardCheck className="h-[18px] w-[18px]" />}
+              iconTone="charcoal"
+              trend="Live DB"
+              trendTone="positive"
+              helper="Current semester"
+            />
+            <StatCard
+              label="Attendance Rate"
+              value={`${metrics.avgAttendance}%`}
+              icon={<TrendingUp className="h-[18px] w-[18px]" />}
+              iconTone="mint"
+              trend={`Avg GPA ${metrics.avgGpa}`}
+              trendTone="positive"
+              helper="Good standing"
+            />
+          </div>
+        )}
       </section>
 
       {/* Analytics + Department Meters & Calendar Row */}
@@ -318,19 +348,24 @@ export default function DashboardPage() {
                 <h2 className="text-[14px] font-medium text-[#75787c]">
                   Faculty Distribution
                 </h2>
-                <div className="mt-1 flex items-center gap-2.5">
-                  <span className="text-[22px] font-semibold text-[#1c1d1f] tabular-nums">
-                    {metrics.totalStudents}
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#eaf6ee] px-2 py-0.5 text-[11.5px] font-medium text-[#1d6b52]">
-                    <ArrowUp className="h-3 w-3" />
-                    {metrics.totalSeats > 0
-                      ? `${Math.round(
-                          (metrics.activeEnrollments / metrics.totalSeats) * 100
-                        )}% filled`
-                      : "0%"}
-                  </span>
-                </div>
+                {loading ? (
+                  <Skeleton className="mt-2 h-7 w-28 rounded-lg" />
+                ) : (
+                  <div className="mt-1 flex items-center gap-2.5">
+                    <span className="text-[22px] font-semibold text-[#1c1d1f] tabular-nums">
+                      {metrics.totalStudents}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#eaf6ee] px-2 py-0.5 text-[11.5px] font-medium text-[#1d6b52]">
+                      <ArrowUp className="h-3 w-3" />
+                      {metrics.totalSeats > 0
+                        ? `${Math.round(
+                            (metrics.activeEnrollments / metrics.totalSeats) *
+                              100
+                          )}% filled`
+                        : "0%"}
+                    </span>
+                  </div>
+                )}
               </div>
               <Link
                 href="/students"
@@ -341,40 +376,50 @@ export default function DashboardPage() {
             </div>
 
             <div className="mt-4 space-y-3.5">
-              {departmentBreakdown.map((item) => (
-                <div key={item.department} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[12.5px]">
-                    <span className="font-medium text-[#1c1d1f] truncate pr-2">
-                      {item.department}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                      {item.highlight && (
-                        <span className="rounded-md bg-[#1c1d1f] px-1.5 py-0.5 text-[10.5px] font-semibold text-white">
-                          {item.pct}%
-                        </span>
-                      )}
-                      <span className="text-[#5c5f62] font-medium">
-                        {item.count}
-                      </span>
+              {loading
+                ? Array.from({ length: 4 }).map((_, idx) => (
+                    <div key={idx} className="space-y-1.5">
+                      <div className="flex justify-between">
+                        <Skeleton className="h-3.5 w-32 rounded-md" />
+                        <Skeleton className="h-3.5 w-8 rounded-md" />
+                      </div>
+                      <Skeleton className="h-2 w-full rounded-full" />
                     </div>
-                  </div>
-                  <div className="relative h-2 w-full rounded-full bg-[#f2f0ea]">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${Math.max(8, item.pct)}%`,
-                        backgroundColor: item.color,
-                      }}
-                    />
-                    {item.highlight && (
-                      <span
-                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-[#1d6b52] bg-white shadow-xs"
-                        style={{ left: `${Math.max(8, item.pct)}%` }}
-                      />
-                    )}
-                  </div>
-                </div>
-              ))}
+                  ))
+                : departmentBreakdown.map((item) => (
+                    <div key={item.department} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[12.5px]">
+                        <span className="font-medium text-[#1c1d1f] truncate pr-2">
+                          {item.department}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                          {item.highlight && (
+                            <span className="rounded-md bg-[#1c1d1f] px-1.5 py-0.5 text-[10.5px] font-semibold text-white">
+                              {item.pct}%
+                            </span>
+                          )}
+                          <span className="text-[#5c5f62] font-medium">
+                            {item.count}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="relative h-2 w-full rounded-full bg-[#f2f0ea]">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${Math.max(8, item.pct)}%`,
+                            backgroundColor: item.color,
+                          }}
+                        />
+                        {item.highlight && (
+                          <span
+                            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-[#1d6b52] bg-white shadow-xs"
+                            style={{ left: `${Math.max(8, item.pct)}%` }}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ))}
             </div>
           </div>
 
@@ -384,36 +429,43 @@ export default function DashboardPage() {
 
       {/* Bottom Table */}
       <section>
-        <DataTable
-          columns={columns}
-          data={recentStudents}
-          rowKey={(row) => row.id}
-          onRowClick={(student) => router.push(`/students?view=${student.id}`)}
-          headerSlot={
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#efede7] px-5 py-4">
-              <div>
-                <h2 className="text-[15.5px] font-semibold text-[#1c1d1f]">
-                  Recent Student Records
-                </h2>
-                <p className="text-[12.5px] text-[#75787c]">
-                  Click any student row to inspect profile and course enrollments
-                </p>
+        {loading ? (
+          <TableSkeleton rows={6} columns={6} withHeader />
+        ) : (
+          <DataTable
+            columns={columns}
+            data={recentStudents}
+            rowKey={(row) => row.id}
+            onRowClick={(student) =>
+              router.push(`/students?view=${student.id}`)
+            }
+            headerSlot={
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#efede7] px-5 py-4">
+                <div>
+                  <h2 className="text-[15.5px] font-semibold text-[#1c1d1f]">
+                    Recent Student Records
+                  </h2>
+                  <p className="text-[12.5px] text-[#75787c]">
+                    Click any student row to inspect profile and course
+                    enrollments
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center rounded-full bg-[#fdf1e8] px-3 py-1 text-[12px] font-medium text-[#c25e22]">
+                    Fall Term 2026
+                  </span>
+                  <Link
+                    href="/students"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#eae8e1] bg-[#faf9f6] px-3 py-1 text-[12px] font-medium text-[#1c1d1f] hover:bg-[#f2f0ea] transition-colors"
+                  >
+                    <span>View all</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
               </div>
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center rounded-full bg-[#fdf1e8] px-3 py-1 text-[12px] font-medium text-[#c25e22]">
-                  Fall Term 2026
-                </span>
-                <Link
-                  href="/students"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#eae8e1] bg-[#faf9f6] px-3 py-1 text-[12px] font-medium text-[#1c1d1f] hover:bg-[#f2f0ea] transition-colors"
-                >
-                  <span>View all</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-            </div>
-          }
-        />
+            }
+          />
+        )}
       </section>
     </AppShell>
   );

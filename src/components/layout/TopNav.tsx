@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
@@ -15,8 +16,13 @@ import {
 import { AuthUser, ActivityItem } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
-import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 import { formatCurrentDate } from "@/lib/utils";
+
+const ChangePasswordModal = dynamic(() =>
+  import("@/components/auth/ChangePasswordModal").then(
+    (m) => m.ChangePasswordModal
+  )
+);
 
 interface TopNavProps {
   user: AuthUser;
@@ -232,10 +238,12 @@ export function TopNav({
         </div>
       </header>
 
-      <ChangePasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-      />
+      {passwordModalOpen && (
+        <ChangePasswordModal
+          open={passwordModalOpen}
+          onClose={() => setPasswordModalOpen(false)}
+        />
+      )}
     </>
   );
 }

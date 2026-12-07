@@ -9,7 +9,9 @@ import { FilterControl } from "@/components/ui/FilterControl";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 
 interface AuditLogRow {
@@ -34,31 +36,41 @@ export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 250);
   const [entityType, setEntityType] = useState("ALL");
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ limit: "50" });
-      if (entityType !== "ALL") params.set("entityType", entityType);
-      if (query.trim()) params.set("search", query.trim());
+  const fetchLogs = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ limit: "50" });
+        if (entityType !== "ALL") params.set("entityType", entityType);
+        if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
 
-      const res = await apiFetch<{ data: AuditLogRow[] }>(
-        `/api/audit-logs?${params.toString()}`
-      );
-      setLogs(res.data);
-    } catch (err) {
-      showToast(
-        err instanceof ApiClientError ? err.message : "Failed to load audit logs",
-        "error"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [entityType, query, showToast]);
+        const res = await apiFetch<{ data: AuditLogRow[] }>(
+          `/api/audit-logs?${params.toString()}`,
+          { signal }
+        );
+        setLogs(res.data);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load audit logs",
+          "error"
+        );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [entityType, debouncedQuery, showToast]
+  );
 
   useEffect(() => {
-    void fetchLogs();
+    const controller = new AbortController();
+    void fetchLogs(controller.signal);
+    return () => controller.abort();
   }, [fetchLogs]);
 
   const columns: Column<AuditLogRow>[] = [
@@ -172,36 +184,36 @@ export default function AuditLogsPage() {
         </div>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={logs}
-        rowKey={(row) => row.id}
-        emptyState={
-          loading ? (
-            <div className="py-14 text-center text-[13.5px] text-[#75787c]">
-              Loading audit trail...
-            </div>
-          ) : (
-            <EmptyState
-              icon={<Shield className="h-5 w-5" />}
-              title="No audit events found"
-              description="No recorded activity matches your current search or filter."
-              action={
-                <Button
-                  variant="secondary"
-                  icon={<Activity className="h-4 w-4" />}
-                  onClick={() => {
-                    setQuery("");
-                    setEntityType("ALL");
-                  }}
-                >
-                  Reset filters
-                </Button>
-              }
-            />
-          )
-        }
-      />
+      {loading && logs.length === 0 ? (
+        <TableSkeleton rows={8} columns={5} />
+      ) : (
+        <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          <DataTable
+            columns={columns}
+            data={logs}
+            rowKey={(row) => row.id}
+            emptyState={
+              <EmptyState
+                icon={<Shield className="h-5 w-5" />}
+                title="No audit events found"
+                description="No recorded activity matches your current search or filter."
+                action={
+                  <Button
+                    variant="secondary"
+                    icon={<Activity className="h-4 w-4" />}
+                    onClick={() => {
+                      setQuery("");
+                      setEntityType("ALL");
+                    }}
+                  >
+                    Reset filters
+                  </Button>
+                }
+              />
+            }
+          />
+        </div>
+      )}
     </AppShell>
   );
 }

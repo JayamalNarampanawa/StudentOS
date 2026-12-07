@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Plus, Download, Eye, Pencil, Trash2, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -15,17 +16,27 @@ import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import {
-  StudentFormModal,
-  StudentPayload,
-} from "@/components/students/StudentFormModal";
-import { StudentDetailDrawer } from "@/components/students/StudentDetailDrawer";
+import type { StudentPayload } from "@/components/students/StudentFormModal";
 import { useData } from "@/context/DataContext";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { DEPARTMENTS } from "@/data/seed";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { Course, PaginationMeta, Student } from "@/types";
 import { exportToCsv } from "@/lib/utils";
+
+const StudentFormModal = dynamic(() =>
+  import("@/components/students/StudentFormModal").then(
+    (m) => m.StudentFormModal
+  )
+);
+
+const StudentDetailDrawer = dynamic(() =>
+  import("@/components/students/StudentDetailDrawer").then(
+    (m) => m.StudentDetailDrawer
+  )
+);
 
 const PAGE_SIZE = 8;
 
@@ -47,6 +58,7 @@ function StudentsContent() {
   const [saving, setSaving] = useState(false);
 
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const debouncedQuery = useDebouncedValue(query, 250);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [deptFilter, setDeptFilter] = useState<string>("ALL");
   const [page, setPage] = useState(1);
@@ -60,32 +72,38 @@ function StudentsContent() {
   const [viewingStudent, setViewingStudent] = useState<Student | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
 
-  const fetchStudents = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(PAGE_SIZE),
-      });
-      if (query.trim()) params.set("search", query.trim());
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (deptFilter !== "ALL") params.set("department", deptFilter);
+  const fetchStudents = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(PAGE_SIZE),
+        });
+        if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
+        if (statusFilter !== "ALL") params.set("status", statusFilter);
+        if (deptFilter !== "ALL") params.set("department", deptFilter);
 
-      const res = await apiFetch<{
-        data: Student[];
-        pagination: PaginationMeta;
-      }>(`/api/students?${params.toString()}`);
-      setStudents(res.data);
-      setPagination(res.pagination);
-    } catch (err) {
-      showToast(
-        err instanceof ApiClientError ? err.message : "Failed to load students",
-        "error"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, query, statusFilter, deptFilter, showToast]);
+        const res = await apiFetch<{
+          data: Student[];
+          pagination: PaginationMeta;
+        }>(`/api/students?${params.toString()}`, { signal });
+        setStudents(res.data);
+        setPagination(res.pagination);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load students",
+          "error"
+        );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [page, debouncedQuery, statusFilter, deptFilter, showToast]
+  );
 
   const fetchCourses = useCallback(async () => {
     try {
@@ -116,7 +134,9 @@ function StudentsContent() {
   );
 
   useEffect(() => {
-    void fetchStudents();
+    const controller = new AbortController();
+    void fetchStudents(controller.signal);
+    return () => controller.abort();
   }, [fetchStudents]);
 
   useEffect(() => {
@@ -481,45 +501,45 @@ function StudentsContent() {
         </div>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={students}
-        rowKey={(row) => row.id}
-        onRowClick={(student) => void loadStudentDetails(student.id)}
-        emptyState={
-          loading ? (
-            <div className="py-14 text-center text-[13.5px] text-[#75787c]">
-              Loading student records...
-            </div>
-          ) : (
-            <EmptyState
-              icon={<Users className="h-5 w-5" />}
-              title="No students found"
-              description={
-                hasActiveFilters
-                  ? "No student records match your current search or filters."
-                  : "Add your first student to begin managing enrollments."
-              }
-              action={
-                hasActiveFilters ? (
-                  <Button variant="secondary" onClick={resetFilters}>
-                    Reset filters
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    pill
-                    icon={<Plus className="h-4 w-4" />}
-                    onClick={openCreateModal}
-                  >
-                    Add Student
-                  </Button>
-                )
-              }
-            />
-          )
-        }
-      />
+      {loading && students.length === 0 ? (
+        <TableSkeleton rows={8} columns={6} />
+      ) : (
+        <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          <DataTable
+            columns={columns}
+            data={students}
+            rowKey={(row) => row.id}
+            onRowClick={(student) => void loadStudentDetails(student.id)}
+            emptyState={
+              <EmptyState
+                icon={<Users className="h-5 w-5" />}
+                title="No students found"
+                description={
+                  hasActiveFilters
+                    ? "No student records match your current search or filters."
+                    : "Add your first student to begin managing enrollments."
+                }
+                action={
+                  hasActiveFilters ? (
+                    <Button variant="secondary" onClick={resetFilters}>
+                      Reset filters
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      pill
+                      icon={<Plus className="h-4 w-4" />}
+                      onClick={openCreateModal}
+                    >
+                      Add Student
+                    </Button>
+                  )
+                }
+              />
+            }
+          />
+        </div>
+      )}
 
       <Pagination
         currentPage={pagination.page}
@@ -529,23 +549,27 @@ function StudentsContent() {
         onPageChange={setPage}
       />
 
-      <StudentFormModal
-        open={formOpen}
-        editingStudent={editingStudent}
-        saving={saving}
-        serverErrors={serverErrors}
-        onClose={() => setFormOpen(false)}
-        onSubmit={handleSaveStudent}
-      />
+      {formOpen && (
+        <StudentFormModal
+          open={formOpen}
+          editingStudent={editingStudent}
+          saving={saving}
+          serverErrors={serverErrors}
+          onClose={() => setFormOpen(false)}
+          onSubmit={handleSaveStudent}
+        />
+      )}
 
-      <StudentDetailDrawer
-        student={viewingStudent}
-        courses={courses}
-        onClose={() => setViewingStudent(null)}
-        onEdit={openEditModal}
-        onEnroll={handleEnrollInDrawer}
-        onUnenroll={handleUnenrollInDrawer}
-      />
+      {viewingStudent && (
+        <StudentDetailDrawer
+          student={viewingStudent}
+          courses={courses}
+          onClose={() => setViewingStudent(null)}
+          onEdit={openEditModal}
+          onEnroll={handleEnrollInDrawer}
+          onUnenroll={handleUnenrollInDrawer}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -566,13 +590,7 @@ function StudentsContent() {
 
 export default function StudentsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f4f3ef] text-[13.5px] text-[#75787c]">
-          Loading students...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableSkeleton rows={8} columns={6} />}>
       <StudentsContent />
     </Suspense>
   );
