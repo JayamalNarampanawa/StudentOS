@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Eye,
   EyeOff,
-  GraduationCap,
   ArrowRight,
   CheckCircle2,
   ShieldCheck,
@@ -64,11 +64,16 @@ export default function LoginPage() {
           }}
         >
           <div>
-            <div className="inline-flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 backdrop-blur-xs text-white">
-                <GraduationCap className="h-5 w-5" />
-              </span>
-              <span className="text-[17px] font-semibold tracking-[-0.015em]">
+            <div className="inline-flex items-center gap-3">
+              <Image
+                src="/images/studentos-logo.png"
+                alt="StudentOS logo"
+                width={42}
+                height={42}
+                priority
+                className="h-[42px] w-[42px] rounded-full object-cover shadow-[0_3px_10px_rgba(0,0,0,0.14)]"
+              />
+              <span className="text-[18px] font-semibold tracking-[-0.015em]">
                 StudentOS
               </span>
             </div>
