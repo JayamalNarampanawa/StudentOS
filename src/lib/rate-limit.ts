@@ -1,3 +1,5 @@
+import { NextRequest } from "next/server";
+
 interface RateBucket {
   count: number;
   resetAt: number;
@@ -11,12 +13,33 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
+export function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0].trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  return realIp || "unknown";
+}
+
+function pruneExpiredBuckets(now: number) {
+  if (buckets.size <= 1000) return;
+  for (const [key, bucket] of buckets.entries()) {
+    if (bucket.resetAt <= now) {
+      buckets.delete(key);
+    }
+  }
+}
+
 export function checkRateLimit(
   key: string,
   maxRequests = 10,
   windowMs = 15 * 60 * 1000
 ): RateLimitResult {
   const now = Date.now();
+  pruneExpiredBuckets(now);
+
   const existing = buckets.get(key);
 
   if (!existing || existing.resetAt <= now) {

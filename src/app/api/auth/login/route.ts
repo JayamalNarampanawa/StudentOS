@@ -5,15 +5,14 @@ import {
   setAuthCookies,
   verifyPassword,
 } from "@/lib/auth";
-import { ApiError, handleApiError } from "@/lib/api-error";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { ApiError, handleApiError, parseJsonBody } from "@/lib/api-error";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { recordAuditLog } from "@/lib/audit";
 import { loginSchema } from "@/lib/validators";
 
 export async function POST(req: NextRequest) {
   try {
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+    const ip = getClientIp(req);
     const rate = checkRateLimit(`login:${ip}`, 15, 15 * 60 * 1000);
     if (!rate.allowed) {
       return NextResponse.json(
@@ -30,7 +29,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const body = await parseJsonBody(req);
     const { email, password } = loginSchema.parse(body);
 
     const user = await prisma.user.findUnique({
@@ -54,6 +53,11 @@ export async function POST(req: NextRequest) {
         "INVALID_CREDENTIALS"
       );
     }
+
+    // Opportunistically purge expired refresh tokens for this user
+    await prisma.refreshToken.deleteMany({
+      where: { userId: user.id, expiresAt: { lte: new Date() } },
+    });
 
     const sessionUser = {
       id: user.id,
