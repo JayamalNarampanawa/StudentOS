@@ -26,8 +26,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
+import { StatCardSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useData } from "@/context/DataContext";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import {
   Course,
@@ -97,6 +99,7 @@ export default function EnrollmentsPage() {
   const [saving, setSaving] = useState(false);
 
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 250);
   const [courseFilter, setCourseFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [page, setPage] = useState(1);
@@ -115,34 +118,38 @@ export default function EnrollmentsPage() {
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<EnrollmentRow | null>(null);
 
-  const fetchEnrollments = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(PAGE_SIZE),
-      });
-      if (query.trim()) params.set("search", query.trim());
-      if (courseFilter !== "ALL") params.set("courseId", courseFilter);
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
+  const fetchEnrollments = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(PAGE_SIZE),
+        });
+        if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
+        if (courseFilter !== "ALL") params.set("courseId", courseFilter);
+        if (statusFilter !== "ALL") params.set("status", statusFilter);
 
-      const res = await apiFetch<{
-        data: EnrollmentRow[];
-        pagination: PaginationMeta;
-      }>(`/api/enrollments?${params.toString()}`);
-      setRows(res.data);
-      setPagination(res.pagination);
-    } catch (err) {
-      showToast(
-        err instanceof ApiClientError
-          ? err.message
-          : "Failed to load enrollments",
-        "error"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, query, courseFilter, statusFilter, showToast]);
+        const res = await apiFetch<{
+          data: EnrollmentRow[];
+          pagination: PaginationMeta;
+        }>(`/api/enrollments?${params.toString()}`, { signal });
+        setRows(res.data);
+        setPagination(res.pagination);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load enrollments",
+          "error"
+        );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [page, debouncedQuery, courseFilter, statusFilter, showToast]
+  );
 
   const fetchLookups = useCallback(async () => {
     try {
@@ -158,7 +165,9 @@ export default function EnrollmentsPage() {
   }, []);
 
   useEffect(() => {
-    void fetchEnrollments();
+    const controller = new AbortController();
+    void fetchEnrollments(controller.signal);
+    return () => controller.abort();
   }, [fetchEnrollments]);
 
   useEffect(() => {
@@ -451,32 +460,40 @@ export default function EnrollmentsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Matching Enrollments"
-          value={loading ? "—" : pagination.total}
-          icon={<ClipboardList className="h-[18px] w-[18px]" />}
-          iconTone="peach"
-          trend="Current view"
-          trendTone="peach"
-        />
-        <StatCard
-          label="Completed (This Page)"
-          value={loading ? "—" : summary.completed}
-          icon={<CheckCircle2 className="h-[18px] w-[18px]" />}
-          iconTone="emerald"
-          trend={`${summary.graded} graded`}
-          trendTone="positive"
-        />
-        <StatCard
-          label="Average Progress"
-          value={loading ? "—" : `${summary.avgProg}%`}
-          icon={<TrendingUp className="h-[18px] w-[18px]" />}
-          iconTone="charcoal"
-          trend="Term completion"
-          trendTone="neutral"
-        />
-      </div>
+      {loading && rows.length === 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <StatCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard
+            label="Matching Enrollments"
+            value={pagination.total}
+            icon={<ClipboardList className="h-[18px] w-[18px]" />}
+            iconTone="peach"
+            trend="Current view"
+            trendTone="peach"
+          />
+          <StatCard
+            label="Completed (This Page)"
+            value={summary.completed}
+            icon={<CheckCircle2 className="h-[18px] w-[18px]" />}
+            iconTone="emerald"
+            trend={`${summary.graded} graded`}
+            trendTone="positive"
+          />
+          <StatCard
+            label="Average Progress"
+            value={`${summary.avgProg}%`}
+            icon={<TrendingUp className="h-[18px] w-[18px]" />}
+            iconTone="charcoal"
+            trend="Term completion"
+            trendTone="neutral"
+          />
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SearchInput
@@ -527,45 +544,45 @@ export default function EnrollmentsPage() {
         </div>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={rows}
-        rowKey={(row) => row.id}
-        onRowClick={openGradeModal}
-        emptyState={
-          loading ? (
-            <div className="py-14 text-center text-[13.5px] text-[#75787c]">
-              Loading enrollments...
-            </div>
-          ) : (
-            <EmptyState
-              icon={<Award className="h-5 w-5" />}
-              title="No enrollment records found"
-              description={
-                hasActiveFilters
-                  ? "No enrollments match your current search or filter settings."
-                  : "Enroll a student into an open course to start tracking progress."
-              }
-              action={
-                hasActiveFilters ? (
-                  <Button variant="secondary" onClick={resetFilters}>
-                    Reset filters
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    pill
-                    icon={<Plus className="h-4 w-4" />}
-                    onClick={openEnrollModal}
-                  >
-                    Enroll Student
-                  </Button>
-                )
-              }
-            />
-          )
-        }
-      />
+      {loading && rows.length === 0 ? (
+        <TableSkeleton rows={8} columns={6} />
+      ) : (
+        <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          <DataTable
+            columns={columns}
+            data={rows}
+            rowKey={(row) => row.id}
+            onRowClick={openGradeModal}
+            emptyState={
+              <EmptyState
+                icon={<Award className="h-5 w-5" />}
+                title="No enrollment records found"
+                description={
+                  hasActiveFilters
+                    ? "No enrollments match your current search or filter settings."
+                    : "Enroll a student into an open course to start tracking progress."
+                }
+                action={
+                  hasActiveFilters ? (
+                    <Button variant="secondary" onClick={resetFilters}>
+                      Reset filters
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      pill
+                      icon={<Plus className="h-4 w-4" />}
+                      onClick={openEnrollModal}
+                    >
+                      Enroll Student
+                    </Button>
+                  )
+                }
+              />
+            }
+          />
+        </div>
+      )}
 
       <Pagination
         currentPage={pagination.page}

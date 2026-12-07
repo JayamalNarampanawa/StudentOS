@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { ArrowLeft, KeyRound, Save } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -10,11 +11,17 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
-import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
+import { ProfileSkeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { Student } from "@/types";
 import { formatDate } from "@/lib/utils";
+
+const ChangePasswordModal = dynamic(() =>
+  import("@/components/auth/ChangePasswordModal").then(
+    (m) => m.ChangePasswordModal
+  )
+);
 
 export default function StudentProfilePage() {
   const { updateCurrentUser } = useAuth();
@@ -134,9 +141,7 @@ export default function StudentProfilePage() {
       />
 
       {loading || !student ? (
-        <div className="rounded-2xl border border-[#eae8e1] bg-white p-12 text-center text-[13.5px] text-[#75787c]">
-          Loading your student profile...
-        </div>
+        <ProfileSkeleton />
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="rounded-2xl border border-[#eae8e1] bg-white p-5 shadow-[0_2px_10px_-2px_rgba(28,29,31,0.04)] space-y-5 h-fit">
@@ -258,10 +263,12 @@ export default function StudentProfilePage() {
         </div>
       )}
 
-      <ChangePasswordModal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-      />
+      {passwordModalOpen && (
+        <ChangePasswordModal
+          open={passwordModalOpen}
+          onClose={() => setPasswordModalOpen(false)}
+        />
+      )}
     </AppShell>
   );
 }

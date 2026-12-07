@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { AuthUser } from "@/types";
@@ -85,13 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{ user, isReady, login, logout, refreshUser, updateCurrentUser }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ user, isReady, login, logout, refreshUser, updateCurrentUser }),
+    [user, isReady, login, logout, refreshUser, updateCurrentUser]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

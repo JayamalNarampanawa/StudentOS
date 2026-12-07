@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { Plus, BookOpen, Users, Pencil, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -13,16 +14,24 @@ import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import {
-  CourseFormModal,
-  CoursePayload,
-} from "@/components/courses/CourseFormModal";
-import { CourseRosterDrawer } from "@/components/courses/CourseRosterDrawer";
+import type { CoursePayload } from "@/components/courses/CourseFormModal";
 import { useData } from "@/context/DataContext";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { DEPARTMENTS } from "@/data/seed";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { Course, PaginationMeta, Student } from "@/types";
+
+const CourseFormModal = dynamic(() =>
+  import("@/components/courses/CourseFormModal").then((m) => m.CourseFormModal)
+);
+
+const CourseRosterDrawer = dynamic(() =>
+  import("@/components/courses/CourseRosterDrawer").then(
+    (m) => m.CourseRosterDrawer
+  )
+);
 
 const PAGE_SIZE = 8;
 
@@ -42,6 +51,7 @@ function CoursesContent() {
   const [saving, setSaving] = useState(false);
 
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 250);
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [page, setPage] = useState(1);
@@ -55,32 +65,36 @@ function CoursesContent() {
   const [viewingCourse, setViewingCourse] = useState<Course | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
 
-  const fetchCourses = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(PAGE_SIZE),
-      });
-      if (query.trim()) params.set("search", query.trim());
-      if (deptFilter !== "ALL") params.set("department", deptFilter);
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
+  const fetchCourses = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(PAGE_SIZE),
+        });
+        if (debouncedQuery.trim()) params.set("search", debouncedQuery.trim());
+        if (deptFilter !== "ALL") params.set("department", deptFilter);
+        if (statusFilter !== "ALL") params.set("status", statusFilter);
 
-      const res = await apiFetch<{
-        data: Course[];
-        pagination: PaginationMeta;
-      }>(`/api/courses?${params.toString()}`);
-      setCourses(res.data);
-      setPagination(res.pagination);
-    } catch (err) {
-      showToast(
-        err instanceof ApiClientError ? err.message : "Failed to load courses",
-        "error"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, query, deptFilter, statusFilter, showToast]);
+        const res = await apiFetch<{
+          data: Course[];
+          pagination: PaginationMeta;
+        }>(`/api/courses?${params.toString()}`, { signal });
+        setCourses(res.data);
+        setPagination(res.pagination);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast(
+          err instanceof ApiClientError ? err.message : "Failed to load courses",
+          "error"
+        );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [page, debouncedQuery, deptFilter, statusFilter, showToast]
+  );
 
   const fetchActiveStudents = useCallback(async () => {
     try {
@@ -113,7 +127,9 @@ function CoursesContent() {
   );
 
   useEffect(() => {
-    void fetchCourses();
+    const controller = new AbortController();
+    void fetchCourses(controller.signal);
+    return () => controller.abort();
   }, [fetchCourses]);
 
   useEffect(() => {
@@ -416,45 +432,45 @@ function CoursesContent() {
         </div>
       </div>
 
-      <DataTable
-        columns={columns}
-        data={courses}
-        rowKey={(row) => row.id}
-        onRowClick={(course) => void loadCourseDetails(course.id)}
-        emptyState={
-          loading ? (
-            <div className="py-14 text-center text-[13.5px] text-[#75787c]">
-              Loading courses...
-            </div>
-          ) : (
-            <EmptyState
-              icon={<BookOpen className="h-5 w-5" />}
-              title="No courses found"
-              description={
-                hasActiveFilters
-                  ? "No courses match your current search or filter settings."
-                  : "Create your first course to start enrolling students."
-              }
-              action={
-                hasActiveFilters ? (
-                  <Button variant="secondary" onClick={resetFilters}>
-                    Reset filters
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    pill
-                    icon={<Plus className="h-4 w-4" />}
-                    onClick={openCreateModal}
-                  >
-                    Create Course
-                  </Button>
-                )
-              }
-            />
-          )
-        }
-      />
+      {loading && courses.length === 0 ? (
+        <TableSkeleton rows={8} columns={6} />
+      ) : (
+        <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          <DataTable
+            columns={columns}
+            data={courses}
+            rowKey={(row) => row.id}
+            onRowClick={(course) => void loadCourseDetails(course.id)}
+            emptyState={
+              <EmptyState
+                icon={<BookOpen className="h-5 w-5" />}
+                title="No courses found"
+                description={
+                  hasActiveFilters
+                    ? "No courses match your current search or filter settings."
+                    : "Create your first course to start enrolling students."
+                }
+                action={
+                  hasActiveFilters ? (
+                    <Button variant="secondary" onClick={resetFilters}>
+                      Reset filters
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      pill
+                      icon={<Plus className="h-4 w-4" />}
+                      onClick={openCreateModal}
+                    >
+                      Create Course
+                    </Button>
+                  )
+                }
+              />
+            }
+          />
+        </div>
+      )}
 
       <Pagination
         currentPage={pagination.page}
@@ -464,23 +480,27 @@ function CoursesContent() {
         onPageChange={setPage}
       />
 
-      <CourseFormModal
-        open={formOpen}
-        editingCourse={editingCourse}
-        saving={saving}
-        serverErrors={serverErrors}
-        onClose={() => setFormOpen(false)}
-        onSubmit={handleSaveCourse}
-      />
+      {formOpen && (
+        <CourseFormModal
+          open={formOpen}
+          editingCourse={editingCourse}
+          saving={saving}
+          serverErrors={serverErrors}
+          onClose={() => setFormOpen(false)}
+          onSubmit={handleSaveCourse}
+        />
+      )}
 
-      <CourseRosterDrawer
-        course={viewingCourse}
-        activeStudents={activeStudents}
-        onClose={() => setViewingCourse(null)}
-        onEdit={openEditModal}
-        onEnroll={handleEnrollStudentInCourse}
-        onRemove={handleRemoveFromCourse}
-      />
+      {viewingCourse && (
+        <CourseRosterDrawer
+          course={viewingCourse}
+          activeStudents={activeStudents}
+          onClose={() => setViewingCourse(null)}
+          onEdit={openEditModal}
+          onEnroll={handleEnrollStudentInCourse}
+          onRemove={handleRemoveFromCourse}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -501,13 +521,7 @@ function CoursesContent() {
 
 export default function CoursesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f4f3ef] text-[13.5px] text-[#75787c]">
-          Loading courses...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableSkeleton rows={8} columns={6} />}>
       <CoursesContent />
     </Suspense>
   );

@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { ActivityItem } from "@/types";
@@ -69,11 +70,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     void refreshActivities();
   }, [refreshActivities]);
 
-  return (
-    <DataContext.Provider value={{ activities, refreshActivities }}>
-      {children}
-    </DataContext.Provider>
+  const value = useMemo(
+    () => ({ activities, refreshActivities }),
+    [activities, refreshActivities]
   );
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
 export function useData() {
