@@ -27,7 +27,7 @@ export function FieldWrapper({
       {label && (
         <label
           htmlFor={htmlFor}
-          className="block text-[13px] font-medium text-[#18181b]"
+          className="block text-[13px] font-medium text-[#1c1d1f]"
         >
           {label}
           {required && <span className="text-[#b91c1c] ml-0.5">*</span>}
@@ -37,7 +37,7 @@ export function FieldWrapper({
       {error ? (
         <p className="text-[12px] text-[#b91c1c]">{error}</p>
       ) : hint ? (
-        <p className="text-[12px] text-[#71717a]">{hint}</p>
+        <p className="text-[12px] text-[#75787c]">{hint}</p>
       ) : null}
     </div>
   );
@@ -68,18 +68,18 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             required={required}
             className={cn(
-              "w-full h-9 rounded-lg border bg-white px-3 text-[13.5px] text-[#18181b] placeholder:text-[#a1a1aa]",
+              "w-full h-10 rounded-xl border bg-[#fcfcfa] px-3.5 text-[13.5px] text-[#1c1d1f] placeholder:text-[#9ca0a5]",
               "transition-colors duration-150",
-              "focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20 focus:border-[#1b4d3e]",
-              "disabled:bg-[#f2f2ee] disabled:text-[#71717a] disabled:cursor-not-allowed",
-              error ? "border-[#dc2626]" : "border-[#e6e6e0] hover:border-[#d4d4cc]",
+              "focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d6b52]/20 focus:border-[#1d6b52]",
+              "disabled:bg-[#f2f0ea] disabled:text-[#75787c] disabled:cursor-not-allowed",
+              error ? "border-[#dc2626]" : "border-[#e6e3da] hover:border-[#d4d0c5]",
               rightElement ? "pr-10" : undefined,
               className
             )}
             {...props}
           />
           {rightElement && (
-            <div className="absolute inset-y-0 right-0 flex items-center pr-2.5">
+            <div className="absolute inset-y-0 right-0 flex items-center pr-3">
               {rightElement}
             </div>
           )}
@@ -114,11 +114,11 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           id={selectId}
           required={required}
           className={cn(
-            "w-full h-9 rounded-lg border bg-white px-3 text-[13.5px] text-[#18181b]",
+            "w-full h-10 rounded-xl border bg-[#fcfcfa] px-3.5 text-[13.5px] text-[#1c1d1f]",
             "transition-colors duration-150",
-            "focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20 focus:border-[#1b4d3e]",
-            "disabled:bg-[#f2f2ee] disabled:text-[#71717a] disabled:cursor-not-allowed",
-            error ? "border-[#dc2626]" : "border-[#e6e6e0] hover:border-[#d4d4cc]",
+            "focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d6b52]/20 focus:border-[#1d6b52]",
+            "disabled:bg-[#f2f0ea] disabled:text-[#75787c] disabled:cursor-not-allowed",
+            error ? "border-[#dc2626]" : "border-[#e6e3da] hover:border-[#d4d0c5]",
             className
           )}
           {...props}
@@ -159,10 +159,10 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           id={textareaId}
           required={required}
           className={cn(
-            "w-full min-h-[84px] rounded-lg border bg-white px-3 py-2 text-[13.5px] text-[#18181b] placeholder:text-[#a1a1aa]",
+            "w-full min-h-[88px] rounded-xl border bg-[#fcfcfa] px-3.5 py-2.5 text-[13.5px] text-[#1c1d1f] placeholder:text-[#9ca0a5]",
             "transition-colors duration-150",
-            "focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20 focus:border-[#1b4d3e]",
-            error ? "border-[#dc2626]" : "border-[#e6e6e0] hover:border-[#d4d4cc]",
+            "focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d6b52]/20 focus:border-[#1d6b52]",
+            error ? "border-[#dc2626]" : "border-[#e6e3da] hover:border-[#d4d0c5]",
             className
           )}
           {...props}

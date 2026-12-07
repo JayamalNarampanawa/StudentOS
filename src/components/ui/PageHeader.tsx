@@ -27,17 +27,17 @@ export function PageHeader({
     >
       <div className="min-w-0">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181b] leading-7">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#1c1d1f] leading-7">
             {title}
           </h1>
           {meta && (
-            <span className="hidden sm:inline-flex items-center rounded-md bg-[#f2f2ee] px-2 py-0.5 text-[12px] font-medium text-[#52525b] tabular-nums">
+            <span className="hidden sm:inline-flex items-center rounded-full bg-[#fdf1e8] px-2.5 py-0.5 text-[12px] font-medium text-[#c25e22] tabular-nums">
               {meta}
             </span>
           )}
         </div>
         {description && (
-          <p className="mt-0.5 text-[13.5px] text-[#71717a] leading-5">
+          <p className="mt-0.5 text-[13.5px] text-[#75787c] leading-5">
             {description}
           </p>
         )}

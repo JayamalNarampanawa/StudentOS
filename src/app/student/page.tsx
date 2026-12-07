@@ -68,10 +68,10 @@ export default function StudentCoursesPage() {
       render: ({ course }) => (
         <div className="min-w-[220px]">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center rounded-md border border-[#e6e6e0] bg-[#fafaf8] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[#1b4d3e] tabular-nums">
+            <span className="inline-flex items-center rounded-full border border-[#eae8e1] bg-[#faf9f6] px-2.5 py-0.5 font-mono text-[11.5px] font-medium text-[#1d6b52] tabular-nums">
               {course.code}
             </span>
-            <span className="font-medium text-[#18181b]">{course.title}</span>
+            <span className="font-medium text-[#1c1d1f]">{course.title}</span>
           </div>
           <p className="mt-0.5 text-[12px] text-[#71717a]">{course.department}</p>
         </div>
@@ -118,9 +118,9 @@ export default function StudentCoursesPage() {
               </span>
             )}
           </div>
-          <div className="h-1.5 w-full rounded-full bg-[#f2f2ee] overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-[#f2f0ea] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#1b4d3e]"
+              className="h-full rounded-full bg-[#1d6b52]"
               style={{ width: `${enrollment.progress}%` }}
             />
           </div>
@@ -143,7 +143,7 @@ export default function StudentCoursesPage() {
         description="Review your current semester courses, schedules, and academic standing."
         actions={
           <Link href="/student/profile">
-            <Button variant="secondary" icon={<UserCircle className="h-4 w-4" />}>
+            <Button variant="secondary" pill icon={<UserCircle className="h-4 w-4" />}>
               Edit Profile
             </Button>
           </Link>
@@ -155,15 +155,17 @@ export default function StudentCoursesPage() {
         <StatCard
           label="Enrolled Courses"
           value={courseRows.length}
-          icon={<BookOpen className="h-4 w-4" />}
+          icon={<BookOpen className="h-[18px] w-[18px]" />}
+          iconTone="peach"
           trend="Fall 2026"
-          trendTone="positive"
+          trendTone="peach"
           helper={currentStudent?.department}
         />
         <StatCard
           label="Total Credits"
           value={totalCredits}
-          icon={<Clock className="h-4 w-4" />}
+          icon={<Clock className="h-[18px] w-[18px]" />}
+          iconTone="charcoal"
           trend="Full-time load"
           trendTone="neutral"
           helper={currentStudent?.cohort}
@@ -171,7 +173,8 @@ export default function StudentCoursesPage() {
         <StatCard
           label="Cumulative GPA"
           value={currentStudent ? currentStudent.gpa.toFixed(2) : "—"}
-          icon={<Award className="h-4 w-4" />}
+          icon={<Award className="h-[18px] w-[18px]" />}
+          iconTone="emerald"
           trend={`${currentStudent?.attendanceRate ?? 0}% attendance`}
           trendTone="positive"
           helper="Good standing"

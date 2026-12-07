@@ -77,7 +77,7 @@ export default function StudentProfilePage() {
         description="View your institutional details and keep your contact information up to date."
         actions={
           <Link href="/student">
-            <Button variant="secondary" icon={<ArrowLeft className="h-4 w-4" />}>
+            <Button variant="secondary" pill icon={<ArrowLeft className="h-4 w-4" />}>
               Back to Courses
             </Button>
           </Link>
@@ -86,7 +86,7 @@ export default function StudentProfilePage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Institutional Record Summary (Read-only) */}
-        <div className="rounded-xl border border-[#e6e6e0] bg-white p-5 space-y-5 h-fit">
+        <div className="rounded-2xl border border-[#eae8e1] bg-white p-5 shadow-[0_2px_10px_-2px_rgba(28,29,31,0.04)] space-y-5 h-fit">
           <div className="flex items-center gap-3.5">
             <Avatar name={fullName} size="lg" />
             <div className="min-w-0">
@@ -132,8 +132,8 @@ export default function StudentProfilePage() {
         </div>
 
         {/* Editable Personal Details Form */}
-        <div className="lg:col-span-2 rounded-xl border border-[#e6e6e0] bg-white p-6">
-          <div className="border-b border-[#efefe9] pb-4 mb-5">
+        <div className="lg:col-span-2 rounded-2xl border border-[#eae8e1] bg-white p-6 shadow-[0_2px_10px_-2px_rgba(28,29,31,0.04)]">
+          <div className="border-b border-[#f0eee8] pb-4 mb-5">
             <h2 className="text-[15px] font-medium text-[#18181b]">
               Personal & Contact Information
             </h2>
@@ -190,10 +190,11 @@ export default function StudentProfilePage() {
               placeholder="Contact name & phone number"
             />
 
-            <div className="pt-2 flex items-center justify-end gap-3 border-t border-[#efefe9]">
+            <div className="pt-3 flex items-center justify-end gap-3 border-t border-[#f0eee8]">
               <Button
                 type="submit"
                 variant="primary"
+                pill
                 icon={<Save className="h-4 w-4" />}
               >
                 Save Changes

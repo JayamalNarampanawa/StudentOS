@@ -33,9 +33,9 @@ export function AppShell({ requiredRole, children }: AppShellProps) {
 
   if (!isReady || !user || user.role !== requiredRole) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f7f5]">
-        <div className="flex items-center gap-2.5 text-[13.5px] text-[#71717a]">
-          <span className="h-2 w-2 rounded-full bg-[#1b4d3e] animate-pulse" />
+      <div className="flex min-h-screen items-center justify-center bg-[#f4f3ef]">
+        <div className="flex items-center gap-2.5 text-[13.5px] text-[#75787c]">
+          <span className="h-2 w-2 rounded-full bg-[#1d6b52] animate-pulse" />
           <span>Loading workspace...</span>
         </div>
       </div>
@@ -48,7 +48,7 @@ export function AppShell({ requiredRole, children }: AppShellProps) {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f7f7f5]">
+    <div className="flex min-h-screen bg-[#f4f3ef]">
       <Sidebar
         role={user.role}
         collapsed={sidebarCollapsed}

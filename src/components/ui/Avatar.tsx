@@ -13,17 +13,17 @@ interface AvatarProps {
 
 const sizeStyles: Record<AvatarSize, string> = {
   sm: "h-7 w-7 text-[11px]",
-  md: "h-8 w-8 text-[12px]",
-  lg: "h-11 w-11 text-[14px]",
+  md: "h-9 w-9 text-[12px]",
+  lg: "h-12 w-12 text-[14.5px]",
 };
 
-// Muted, institutional palette tones (consistent, non-garish)
+// Warm, humanized pastel avatar tones inspired by EduRashi & Emedley
 const tonePalette = [
-  "bg-[#edf4f1] text-[#1b4d3e] border-[#d3e5dd]",
-  "bg-[#f1f5f9] text-[#334155] border-[#dbe3ec]",
-  "bg-[#fef7ec] text-[#92400e] border-[#f4dfc0]",
-  "bg-[#f3f2f7] text-[#4338ca] border-[#e0def0]",
-  "bg-[#f4f4f5] text-[#3f3f46] border-[#e4e4e7]",
+  "bg-[#fdf1e8] text-[#c25e22] border-[#f6decb]",
+  "bg-[#e7f3ee] text-[#1d6b52] border-[#cde5db]",
+  "bg-[#edf4fc] text-[#2b6cb0] border-[#d2e4f8]",
+  "bg-[#f3eefa] text-[#6b46c1] border-[#e2d8f5]",
+  "bg-[#eaf6ee] text-[#22864d] border-[#ccead7]",
 ];
 
 function getToneIndex(name: string): number {
@@ -40,7 +40,7 @@ export function Avatar({ name, size = "md", className }: AvatarProps) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex items-center justify-center rounded-full border font-medium shrink-0 select-none",
+        "inline-flex items-center justify-center rounded-full border font-semibold shrink-0 select-none",
         sizeStyles[size],
         tone,
         className

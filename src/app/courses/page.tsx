@@ -263,10 +263,10 @@ function CoursesContent() {
       render: (course) => (
         <div className="min-w-[220px]">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center rounded-md border border-[#e6e6e0] bg-[#fafaf8] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[#1b4d3e] tabular-nums">
+            <span className="inline-flex items-center rounded-full border border-[#eae8e1] bg-[#faf9f6] px-2.5 py-0.5 font-mono text-[11.5px] font-medium text-[#1d6b52] tabular-nums">
               {course.code}
             </span>
-            <span className="font-medium text-[#18181b] truncate">
+            <span className="font-medium text-[#1c1d1f] truncate">
               {course.title}
             </span>
           </div>
@@ -317,10 +317,10 @@ function CoursesContent() {
               </span>
               <span className="text-[#71717a]">{pct}%</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#f2f2ee] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#f2f0ea] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  pct >= 100 ? "bg-[#b45309]" : "bg-[#1b4d3e]"
+                  pct >= 100 ? "bg-[#d97736]" : "bg-[#1d6b52]"
                 }`}
                 style={{ width: `${pct}%` }}
               />
@@ -376,6 +376,7 @@ function CoursesContent() {
         actions={
           <Button
             variant="primary"
+            pill
             icon={<Plus className="h-4 w-4" />}
             onClick={openCreateModal}
           >
@@ -633,7 +634,7 @@ function CoursesContent() {
         {viewingCourse && (
           <div className="space-y-6">
             {/* Course Metadata Card */}
-            <div className="rounded-xl border border-[#e6e6e0] bg-[#fafaf8] p-4 space-y-3">
+            <div className="rounded-2xl border border-[#eae8e1] bg-[#faf9f6] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <StatusBadge label={getEffectiveStatus(viewingCourse)} />
                 <span className="text-[12.5px] font-medium text-[#18181b] tabular-nums">
@@ -676,7 +677,7 @@ function CoursesContent() {
                     aria-label="Select student to enroll"
                     value={selectedStudentId}
                     onChange={(e) => setSelectedStudentId(e.target.value)}
-                    className="h-9 flex-1 rounded-lg border border-[#e6e6e0] bg-white px-3 text-[13px] text-[#18181b] focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20 focus:border-[#1b4d3e]"
+                    className="h-10 flex-1 rounded-xl border border-[#eae8e1] bg-[#fcfcfa] px-3 text-[13px] text-[#1c1d1f] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d6b52]/20 focus:border-[#1d6b52]"
                   >
                     {eligibleStudentsToEnroll.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -712,7 +713,7 @@ function CoursesContent() {
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-[#efefe9] rounded-xl border border-[#e6e6e0] bg-white">
+                <div className="divide-y divide-[#f0eee8] rounded-2xl border border-[#eae8e1] bg-white">
                   {rosterItems.map(({ enrollment, student }) => {
                     if (!student) return null;
                     const fullName = `${student.firstName} ${student.lastName}`;
@@ -781,7 +782,7 @@ export default function CoursesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f7f7f5] text-[13.5px] text-[#71717a]">
+        <div className="flex min-h-screen items-center justify-center bg-[#f4f3ef] text-[13.5px] text-[#75787c]">
           Loading courses...
         </div>
       }

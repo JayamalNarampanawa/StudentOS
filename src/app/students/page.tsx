@@ -352,7 +352,7 @@ function StudentsContent() {
               return (
                 <span
                   key={enr.id}
-                  className="inline-flex items-center rounded-md border border-[#e6e6e0] bg-[#fafaf8] px-2 py-0.5 text-[11.5px] font-medium text-[#52525b] tabular-nums"
+                  className="inline-flex items-center rounded-full border border-[#eae8e1] bg-[#faf9f6] px-2.5 py-0.5 text-[11.5px] font-medium text-[#1d6b52] tabular-nums"
                 >
                   {crs.code}
                 </span>
@@ -425,6 +425,7 @@ function StudentsContent() {
           <>
             <Button
               variant="secondary"
+              pill
               icon={<Download className="h-4 w-4" />}
               onClick={handleExportCsv}
               disabled={filteredStudents.length === 0}
@@ -433,6 +434,7 @@ function StudentsContent() {
             </Button>
             <Button
               variant="primary"
+              pill
               icon={<Plus className="h-4 w-4" />}
               onClick={openCreateModal}
             >
@@ -703,7 +705,7 @@ function StudentsContent() {
         {viewingStudent && (
           <div className="space-y-6">
             {/* Summary Strip */}
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[#e6e6e0] bg-[#fafaf8] p-4">
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#eae8e1] bg-[#faf9f6] p-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <Avatar
                   name={`${viewingStudent.firstName} ${viewingStudent.lastName}`}
@@ -739,7 +741,7 @@ function StudentsContent() {
               <h3 className="text-[13.5px] font-medium text-[#18181b] mb-3">
                 Contact Information
               </h3>
-              <dl className="divide-y divide-[#efefe9] rounded-xl border border-[#e6e6e0] bg-white">
+              <dl className="divide-y divide-[#f0eee8] rounded-2xl border border-[#eae8e1] bg-white">
                 <div className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
                   <Mail className="h-4 w-4 text-[#71717a] shrink-0" />
                   <dt className="w-28 text-[#71717a] shrink-0">Email</dt>
@@ -771,7 +773,7 @@ function StudentsContent() {
                     aria-label="Select course to enroll"
                     value={selectedCourseToEnroll}
                     onChange={(e) => setSelectedCourseToEnroll(e.target.value)}
-                    className="h-9 flex-1 rounded-lg border border-[#e6e6e0] bg-white px-3 text-[13px] text-[#18181b] focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20 focus:border-[#1b4d3e]"
+                    className="h-10 flex-1 rounded-xl border border-[#eae8e1] bg-[#fcfcfa] px-3 text-[13px] text-[#1c1d1f] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d6b52]/20 focus:border-[#1d6b52]"
                   >
                     {availableCoursesForStudent.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -809,7 +811,7 @@ function StudentsContent() {
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-[#efefe9] rounded-xl border border-[#e6e6e0] bg-white">
+                <div className="divide-y divide-[#f0eee8] rounded-2xl border border-[#eae8e1] bg-white">
                   {viewingEnrollments.map(({ enrollment, course }) => {
                     if (!course) return null;
                     return (
@@ -819,7 +821,7 @@ function StudentsContent() {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[12px] font-medium text-[#1b4d3e]">
+                            <span className="font-mono text-[12px] font-medium text-[#1d6b52]">
                               {course.code}
                             </span>
                             <span className="text-[13.5px] font-medium text-[#18181b] truncate">
@@ -880,7 +882,7 @@ export default function StudentsPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f7f7f5] text-[13.5px] text-[#71717a]">
+        <div className="flex min-h-screen items-center justify-center bg-[#f4f3ef] text-[13.5px] text-[#75787c]">
           Loading students...
         </div>
       }
