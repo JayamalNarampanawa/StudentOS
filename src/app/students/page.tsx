@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Plus,
@@ -32,7 +32,8 @@ import { Input, Select } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useData } from "@/context/DataContext";
 import { COHORTS, DEPARTMENTS } from "@/data/seed";
-import { Student, StudentStatus } from "@/types";
+import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { Course, PaginationMeta, Student, StudentStatus } from "@/types";
 import { exportToCsv, formatDate } from "@/lib/utils";
 
 const PAGE_SIZE = 8;
@@ -69,17 +70,18 @@ function StudentsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { showToast } = useToast();
-  const {
-    students,
-    courses,
-    addStudent,
-    updateStudent,
-    deleteStudent,
-    enrollStudent,
-    unenrollStudent,
-    getStudentEnrollments,
-    getCourseEnrollmentCount,
-  } = useData();
+  const { refreshActivities } = useData();
+
+  const [students, setStudents] = useState<Student[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -91,9 +93,72 @@ function StudentsContent() {
   const [form, setForm] = useState<StudentFormState>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  const [viewingStudentId, setViewingStudentId] = useState<string | null>(null);
+  const [viewingStudent, setViewingStudent] = useState<Student | null>(null);
   const [selectedCourseToEnroll, setSelectedCourseToEnroll] = useState<string>("");
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
+
+  const fetchStudents = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(PAGE_SIZE),
+      });
+      if (query.trim()) params.set("search", query.trim());
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (deptFilter !== "ALL") params.set("department", deptFilter);
+
+      const res = await apiFetch<{
+        data: Student[];
+        pagination: PaginationMeta;
+      }>(`/api/students?${params.toString()}`);
+      setStudents(res.data);
+      setPagination(res.pagination);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Failed to load students",
+        "error"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [page, query, statusFilter, deptFilter, showToast]);
+
+  const fetchCourses = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ data: Course[] }>("/api/courses?limit=100");
+      setCourses(res.data);
+    } catch {
+      // Ignore silently
+    }
+  }, []);
+
+  const loadStudentDetails = useCallback(
+    async (studentId: string) => {
+      try {
+        const res = await apiFetch<{ data: Student }>(
+          `/api/students/${studentId}`
+        );
+        setViewingStudent(res.data);
+      } catch (err) {
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Unable to load student details",
+          "error"
+        );
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    void fetchStudents();
+  }, [fetchStudents]);
+
+  useEffect(() => {
+    void fetchCourses();
+  }, [fetchCourses]);
 
   useEffect(() => {
     const qParam = searchParams.get("q");
@@ -103,7 +168,7 @@ function StudentsContent() {
     }
     const viewParam = searchParams.get("view");
     if (viewParam) {
-      setViewingStudentId(viewParam);
+      void loadStudentDetails(viewParam);
     }
     if (searchParams.get("action") === "new") {
       setEditingStudent(null);
@@ -111,33 +176,7 @@ function StudentsContent() {
       setFormErrors({});
       setFormOpen(true);
     }
-  }, [searchParams]);
-
-  const filteredStudents = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return students.filter((s) => {
-      const matchesQuery =
-        !q ||
-        `${s.firstName} ${s.lastName}`.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q) ||
-        s.studentCode.toLowerCase().includes(q);
-      const matchesStatus = statusFilter === "ALL" || s.status === statusFilter;
-      const matchesDept = deptFilter === "ALL" || s.department === deptFilter;
-      return matchesQuery && matchesStatus && matchesDept;
-    });
-  }, [students, query, statusFilter, deptFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginatedStudents = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredStudents.slice(start, start + PAGE_SIZE);
-  }, [filteredStudents, safePage]);
-
-  const viewingStudent = useMemo(
-    () => students.find((s) => s.id === viewingStudentId) ?? null,
-    [students, viewingStudentId]
-  );
+  }, [searchParams, loadStudentDetails]);
 
   const hasActiveFilters =
     query.trim() !== "" || statusFilter !== "ALL" || deptFilter !== "ALL";
@@ -197,7 +236,7 @@ function StudentsContent() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSaveStudent = (e: React.FormEvent) => {
+  const handleSaveStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
 
@@ -215,70 +254,108 @@ function StudentsContent() {
       emergencyContact: form.emergencyContact.trim() || "Not provided",
     };
 
-    if (editingStudent) {
-      updateStudent(editingStudent.id, payload);
-      showToast(`Updated ${payload.firstName} ${payload.lastName}`);
-    } else {
-      addStudent(payload);
-      showToast(`Added ${payload.firstName} ${payload.lastName}`);
+    setSaving(true);
+    try {
+      if (editingStudent) {
+        await apiFetch(`/api/students/${editingStudent.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        showToast(`Updated ${payload.firstName} ${payload.lastName}`);
+      } else {
+        await apiFetch("/api/students", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        showToast(`Added ${payload.firstName} ${payload.lastName}`);
+      }
+      setFormOpen(false);
+      await Promise.all([fetchStudents(), refreshActivities()]);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.details) {
+        setFormErrors(err.details);
+      }
+      showToast(
+        err instanceof ApiClientError ? err.message : "Failed to save student",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
-    setFormOpen(false);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     const name = `${deleteTarget.firstName} ${deleteTarget.lastName}`;
-    deleteStudent(deleteTarget.id);
-    if (viewingStudentId === deleteTarget.id) {
-      setViewingStudentId(null);
+    setSaving(true);
+    try {
+      await apiFetch(`/api/students/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      if (viewingStudent?.id === deleteTarget.id) {
+        setViewingStudent(null);
+      }
+      setDeleteTarget(null);
+      showToast(`Removed ${name}`, "info");
+      await Promise.all([fetchStudents(), fetchCourses(), refreshActivities()]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Failed to delete student",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
-    setDeleteTarget(null);
-    showToast(`Removed ${name}`, "info");
   };
 
-  const handleExportCsv = () => {
-    exportToCsv(
-      "students-export.csv",
-      filteredStudents.map((s) => ({
-        StudentID: s.studentCode,
-        FirstName: s.firstName,
-        LastName: s.lastName,
-        Email: s.email,
-        Department: s.department,
-        Cohort: s.cohort,
-        GPA: s.gpa.toFixed(2),
-        Attendance: `${s.attendanceRate}%`,
-        Status: s.status,
-      }))
-    );
-    showToast(`Exported ${filteredStudents.length} student records`);
+  const handleExportCsv = async () => {
+    try {
+      const params = new URLSearchParams({ page: "1", limit: "100" });
+      if (query.trim()) params.set("search", query.trim());
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (deptFilter !== "ALL") params.set("department", deptFilter);
+      const res = await apiFetch<{ data: Student[] }>(
+        `/api/students?${params.toString()}`
+      );
+      exportToCsv(
+        "students-export.csv",
+        res.data.map((s) => ({
+          StudentID: s.studentCode,
+          FirstName: s.firstName,
+          LastName: s.lastName,
+          Email: s.email,
+          Department: s.department,
+          Cohort: s.cohort,
+          GPA: s.gpa.toFixed(2),
+          Attendance: `${s.attendanceRate}%`,
+          Status: s.status,
+        }))
+      );
+      showToast(`Exported ${res.data.length} student records`);
+    } catch {
+      showToast("Failed to export CSV", "error");
+    }
   };
 
   const viewingEnrollments = useMemo(() => {
     if (!viewingStudent) return [];
-    return getStudentEnrollments(viewingStudent.id)
-      .map((enr) => ({
-        enrollment: enr,
-        course: courses.find((c) => c.id === enr.courseId),
-      }))
-      .filter((item) => item.course !== undefined);
-  }, [viewingStudent, getStudentEnrollments, courses]);
+    return (viewingStudent.enrollments ?? []).filter((e) => e.course);
+  }, [viewingStudent]);
 
   const availableCoursesForStudent = useMemo(() => {
     if (!viewingStudent) return [];
     const enrolledCourseIds = new Set(
-      getStudentEnrollments(viewingStudent.id)
+      (viewingStudent.enrollments ?? [])
         .filter((e) => e.status !== "DROPPED")
         .map((e) => e.courseId)
     );
     return courses.filter(
       (c) =>
         !enrolledCourseIds.has(c.id) &&
-        c.status !== "ARCHIVED" &&
-        c.status !== "DRAFT" &&
-        getCourseEnrollmentCount(c.id) < c.capacity
+        c.status === "OPEN" &&
+        (c.enrolledCount ?? 0) < c.capacity
     );
-  }, [viewingStudent, getStudentEnrollments, courses, getCourseEnrollmentCount]);
+  }, [viewingStudent, courses]);
 
   useEffect(() => {
     if (availableCoursesForStudent.length > 0) {
@@ -288,14 +365,53 @@ function StudentsContent() {
     }
   }, [availableCoursesForStudent]);
 
-  const handleEnrollInDrawer = () => {
+  const handleEnrollInDrawer = async () => {
     if (!viewingStudent || !selectedCourseToEnroll) return;
-    const res = enrollStudent(viewingStudent.id, selectedCourseToEnroll);
-    if (!res.ok) {
-      showToast(res.error ?? "Unable to enroll student", "error");
-      return;
+    try {
+      await apiFetch("/api/enrollments", {
+        method: "POST",
+        body: JSON.stringify({
+          studentId: viewingStudent.id,
+          courseId: selectedCourseToEnroll,
+        }),
+      });
+      showToast("Student enrolled in course");
+      await Promise.all([
+        loadStudentDetails(viewingStudent.id),
+        fetchStudents(),
+        fetchCourses(),
+        refreshActivities(),
+      ]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Unable to enroll student",
+        "error"
+      );
     }
-    showToast("Student enrolled in course");
+  };
+
+  const handleUnenrollInDrawer = async (
+    enrollmentId: string,
+    courseCode: string
+  ) => {
+    if (!viewingStudent) return;
+    try {
+      await apiFetch(`/api/enrollments/${enrollmentId}`, {
+        method: "DELETE",
+      });
+      showToast(`Removed ${courseCode} from enrollments`, "info");
+      await Promise.all([
+        loadStudentDetails(viewingStudent.id),
+        fetchStudents(),
+        fetchCourses(),
+        refreshActivities(),
+      ]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Unable to remove enrollment",
+        "error"
+      );
+    }
   };
 
   const columns: Column<Student>[] = [
@@ -308,8 +424,10 @@ function StudentsContent() {
           <div className="flex items-center gap-3 min-w-[210px]">
             <Avatar name={fullName} size="md" />
             <div className="min-w-0">
-              <p className="font-medium text-[#18181b] truncate">{fullName}</p>
-              <p className="text-[12px] text-[#71717a] truncate">{student.email}</p>
+              <p className="font-medium text-[#1c1d1f] truncate">{fullName}</p>
+              <p className="text-[12px] text-[#75787c] truncate">
+                {student.email}
+              </p>
             </div>
           </div>
         );
@@ -319,7 +437,7 @@ function StudentsContent() {
       key: "code",
       header: "ID",
       render: (student) => (
-        <span className="font-mono text-[12.5px] text-[#52525b] tabular-nums whitespace-nowrap">
+        <span className="font-mono text-[12.5px] text-[#5c5f62] tabular-nums whitespace-nowrap">
           {student.studentCode}
         </span>
       ),
@@ -329,8 +447,8 @@ function StudentsContent() {
       header: "Department",
       render: (student) => (
         <div className="whitespace-nowrap">
-          <p className="text-[#18181b]">{student.department}</p>
-          <p className="text-[12px] text-[#71717a]">{student.cohort}</p>
+          <p className="text-[#1c1d1f]">{student.department}</p>
+          <p className="text-[12px] text-[#75787c]">{student.cohort}</p>
         </div>
       ),
     },
@@ -338,28 +456,24 @@ function StudentsContent() {
       key: "courses",
       header: "Courses",
       render: (student) => {
-        const enrolled = getStudentEnrollments(student.id).filter(
-          (e) => e.status !== "DROPPED"
+        const enrolled = (student.enrollments ?? []).filter(
+          (e) => e.status !== "DROPPED" && e.course
         );
         if (enrolled.length === 0) {
           return <span className="text-[12.5px] text-[#a1a1aa]">None</span>;
         }
         return (
           <div className="flex flex-wrap items-center gap-1.5">
-            {enrolled.slice(0, 2).map((enr) => {
-              const crs = courses.find((c) => c.id === enr.courseId);
-              if (!crs) return null;
-              return (
-                <span
-                  key={enr.id}
-                  className="inline-flex items-center rounded-full border border-[#eae8e1] bg-[#faf9f6] px-2.5 py-0.5 text-[11.5px] font-medium text-[#1d6b52] tabular-nums"
-                >
-                  {crs.code}
-                </span>
-              );
-            })}
+            {enrolled.slice(0, 2).map((enr) => (
+              <span
+                key={enr.id}
+                className="inline-flex items-center rounded-full border border-[#eae8e1] bg-[#faf9f6] px-2.5 py-0.5 text-[11.5px] font-medium text-[#1d6b52] tabular-nums"
+              >
+                {enr.course?.code}
+              </span>
+            ))}
             {enrolled.length > 2 && (
-              <span className="text-[11.5px] text-[#71717a] tabular-nums">
+              <span className="text-[11.5px] text-[#75787c] tabular-nums">
                 +{enrolled.length - 2}
               </span>
             )}
@@ -372,7 +486,7 @@ function StudentsContent() {
       header: "GPA",
       align: "right",
       render: (student) => (
-        <span className="font-medium text-[#18181b] tabular-nums">
+        <span className="font-medium text-[#1c1d1f] tabular-nums">
           {student.gpa.toFixed(2)}
         </span>
       ),
@@ -395,7 +509,7 @@ function StudentsContent() {
             {
               label: "View & Enroll",
               icon: <Eye className="h-4 w-4" />,
-              onClick: () => setViewingStudentId(student.id),
+              onClick: () => void loadStudentDetails(student.id),
             },
             {
               label: "Edit Details",
@@ -419,7 +533,7 @@ function StudentsContent() {
     <AppShell requiredRole="ADMIN">
       <PageHeader
         title="Students"
-        meta={`${students.length} total`}
+        meta={`${pagination.total} total`}
         description="Manage student profiles, academic status, and course enrollments."
         actions={
           <>
@@ -427,8 +541,8 @@ function StudentsContent() {
               variant="secondary"
               pill
               icon={<Download className="h-4 w-4" />}
-              onClick={handleExportCsv}
-              disabled={filteredStudents.length === 0}
+              onClick={() => void handleExportCsv()}
+              disabled={pagination.total === 0}
             >
               Export CSV
             </Button>
@@ -494,42 +608,49 @@ function StudentsContent() {
       {/* Table */}
       <DataTable
         columns={columns}
-        data={paginatedStudents}
+        data={students}
         rowKey={(row) => row.id}
-        onRowClick={(student) => setViewingStudentId(student.id)}
+        onRowClick={(student) => void loadStudentDetails(student.id)}
         emptyState={
-          <EmptyState
-            icon={<Users className="h-5 w-5" />}
-            title="No students found"
-            description={
-              hasActiveFilters
-                ? "No student records match your current search or filters."
-                : "Add your first student to begin managing enrollments."
-            }
-            action={
-              hasActiveFilters ? (
-                <Button variant="secondary" onClick={resetFilters}>
-                  Reset filters
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  icon={<Plus className="h-4 w-4" />}
-                  onClick={openCreateModal}
-                >
-                  Add Student
-                </Button>
-              )
-            }
-          />
+          loading ? (
+            <div className="py-14 text-center text-[13.5px] text-[#75787c]">
+              Loading student records...
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="No students found"
+              description={
+                hasActiveFilters
+                  ? "No student records match your current search or filters."
+                  : "Add your first student to begin managing enrollments."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button variant="secondary" onClick={resetFilters}>
+                    Reset filters
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    pill
+                    icon={<Plus className="h-4 w-4" />}
+                    onClick={openCreateModal}
+                  >
+                    Add Student
+                  </Button>
+                )
+              }
+            />
+          )
         }
       />
 
       <Pagination
-        currentPage={safePage}
-        totalPages={totalPages}
-        totalItems={filteredStudents.length}
-        pageSize={PAGE_SIZE}
+        currentPage={pagination.page}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.total}
+        pageSize={pagination.limit}
         onPageChange={setPage}
       />
 
@@ -541,15 +662,24 @@ function StudentsContent() {
         description={
           editingStudent
             ? `Updating record for ${editingStudent.studentCode}`
-            : "Create a new institutional student profile."
+            : "Create a new institutional student profile (default password: Student@123)."
         }
         size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => setFormOpen(false)}
+              disabled={saving}
+            >
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form="student-form">
+            <Button
+              variant="primary"
+              type="submit"
+              form="student-form"
+              loading={saving}
+            >
               {editingStudent ? "Save Changes" : "Create Student"}
             </Button>
           </>
@@ -665,7 +795,7 @@ function StudentsContent() {
       {/* Slide-Over Student Detail & Enrollments Drawer */}
       <Modal
         open={Boolean(viewingStudent)}
-        onClose={() => setViewingStudentId(null)}
+        onClose={() => setViewingStudent(null)}
         variant="drawer"
         size="lg"
         title={
@@ -686,7 +816,7 @@ function StudentsContent() {
                 icon={<Pencil className="h-3.5 w-3.5" />}
                 onClick={() => {
                   const target = viewingStudent;
-                  setViewingStudentId(null);
+                  setViewingStudent(null);
                   openEditModal(target);
                 }}
               >
@@ -694,7 +824,7 @@ function StudentsContent() {
               </Button>
               <Button
                 variant="primary"
-                onClick={() => setViewingStudentId(null)}
+                onClick={() => setViewingStudent(null)}
               >
                 Done
               </Button>
@@ -704,7 +834,6 @@ function StudentsContent() {
       >
         {viewingStudent && (
           <div className="space-y-6">
-            {/* Summary Strip */}
             <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#eae8e1] bg-[#faf9f6] p-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <Avatar
@@ -714,57 +843,62 @@ function StudentsContent() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <StatusBadge label={viewingStudent.status} />
-                    <span className="text-[12px] text-[#71717a]">
+                    <span className="text-[12px] text-[#75787c]">
                       {viewingStudent.cohort}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[12.5px] text-[#52525b] tabular-nums">
-                    GPA <strong className="font-semibold text-[#18181b]">{viewingStudent.gpa.toFixed(2)}</strong>
+                  <p className="mt-1.5 text-[12.5px] text-[#5c5f62] tabular-nums">
+                    GPA{" "}
+                    <strong className="font-semibold text-[#1c1d1f]">
+                      {viewingStudent.gpa.toFixed(2)}
+                    </strong>
                     {" · "}
                     Attendance{" "}
-                    <strong className="font-semibold text-[#18181b]">
+                    <strong className="font-semibold text-[#1c1d1f]">
                       {viewingStudent.attendanceRate}%
                     </strong>
                   </p>
                 </div>
               </div>
               <div className="text-right shrink-0 hidden sm:block">
-                <span className="block text-[11.5px] text-[#71717a]">Enrolled</span>
-                <span className="text-[13px] font-medium text-[#18181b] tabular-nums">
+                <span className="block text-[11.5px] text-[#75787c]">
+                  Enrolled
+                </span>
+                <span className="text-[13px] font-medium text-[#1c1d1f] tabular-nums">
                   {formatDate(viewingStudent.enrolledAt)}
                 </span>
               </div>
             </div>
 
-            {/* Contact Details */}
             <div>
-              <h3 className="text-[13.5px] font-medium text-[#18181b] mb-3">
+              <h3 className="text-[13.5px] font-medium text-[#1c1d1f] mb-3">
                 Contact Information
               </h3>
               <dl className="divide-y divide-[#f0eee8] rounded-2xl border border-[#eae8e1] bg-white">
                 <div className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-                  <Mail className="h-4 w-4 text-[#71717a] shrink-0" />
-                  <dt className="w-28 text-[#71717a] shrink-0">Email</dt>
-                  <dd className="text-[#18181b] truncate">{viewingStudent.email}</dd>
+                  <Mail className="h-4 w-4 text-[#75787c] shrink-0" />
+                  <dt className="w-28 text-[#75787c] shrink-0">Email</dt>
+                  <dd className="text-[#1c1d1f] truncate">
+                    {viewingStudent.email}
+                  </dd>
                 </div>
                 <div className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-                  <Phone className="h-4 w-4 text-[#71717a] shrink-0" />
-                  <dt className="w-28 text-[#71717a] shrink-0">Phone</dt>
-                  <dd className="text-[#18181b] tabular-nums">
+                  <Phone className="h-4 w-4 text-[#75787c] shrink-0" />
+                  <dt className="w-28 text-[#75787c] shrink-0">Phone</dt>
+                  <dd className="text-[#1c1d1f] tabular-nums">
                     {viewingStudent.phone}
                   </dd>
                 </div>
                 <div className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-                  <MapPin className="h-4 w-4 text-[#71717a] shrink-0" />
-                  <dt className="w-28 text-[#71717a] shrink-0">Address</dt>
-                  <dd className="text-[#18181b]">{viewingStudent.address}</dd>
+                  <MapPin className="h-4 w-4 text-[#75787c] shrink-0" />
+                  <dt className="w-28 text-[#75787c] shrink-0">Address</dt>
+                  <dd className="text-[#1c1d1f]">{viewingStudent.address}</dd>
                 </div>
               </dl>
             </div>
 
-            {/* Enroll in New Course */}
             <div>
-              <h3 className="text-[13.5px] font-medium text-[#18181b] mb-2.5">
+              <h3 className="text-[13.5px] font-medium text-[#1c1d1f] mb-2.5">
                 Enroll in Course
               </h3>
               {availableCoursesForStudent.length > 0 ? (
@@ -777,42 +911,42 @@ function StudentsContent() {
                   >
                     {availableCoursesForStudent.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.code} — {c.title} ({getCourseEnrollmentCount(c.id)}/{c.capacity})
+                        {c.code} — {c.title} ({c.enrolledCount ?? 0}/{c.capacity})
                       </option>
                     ))}
                   </select>
                   <Button
                     variant="primary"
                     icon={<Plus className="h-4 w-4" />}
-                    onClick={handleEnrollInDrawer}
+                    onClick={() => void handleEnrollInDrawer()}
                   >
                     Enroll
                   </Button>
                 </div>
               ) : (
-                <p className="rounded-lg border border-[#efefe9] bg-[#fafaf8] px-3.5 py-2.5 text-[12.5px] text-[#71717a]">
+                <p className="rounded-xl border border-[#efede7] bg-[#faf9f6] px-3.5 py-2.5 text-[12.5px] text-[#75787c]">
                   Student is already enrolled in all available open courses.
                 </p>
               )}
             </div>
 
-            {/* Enrolled Courses List */}
             <div>
               <div className="flex items-center justify-between mb-2.5">
-                <h3 className="text-[13.5px] font-medium text-[#18181b]">
+                <h3 className="text-[13.5px] font-medium text-[#1c1d1f]">
                   Enrolled Courses ({viewingEnrollments.length})
                 </h3>
               </div>
               {viewingEnrollments.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#d4d4cc] py-8 text-center">
+                <div className="rounded-2xl border border-dashed border-[#d8d5cc] py-8 text-center">
                   <BookOpen className="mx-auto h-5 w-5 text-[#a1a1aa]" />
-                  <p className="mt-2 text-[13px] text-[#71717a]">
+                  <p className="mt-2 text-[13px] text-[#75787c]">
                     Not enrolled in any courses yet.
                   </p>
                 </div>
               ) : (
                 <div className="divide-y divide-[#f0eee8] rounded-2xl border border-[#eae8e1] bg-white">
-                  {viewingEnrollments.map(({ enrollment, course }) => {
+                  {viewingEnrollments.map((enrollment) => {
+                    const course = enrollment.course;
                     if (!course) return null;
                     return (
                       <div
@@ -824,29 +958,30 @@ function StudentsContent() {
                             <span className="font-mono text-[12px] font-medium text-[#1d6b52]">
                               {course.code}
                             </span>
-                            <span className="text-[13.5px] font-medium text-[#18181b] truncate">
+                            <span className="text-[13.5px] font-medium text-[#1c1d1f] truncate">
                               {course.title}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-[12px] text-[#71717a]">
+                          <p className="mt-0.5 text-[12px] text-[#75787c]">
                             {course.instructor} · {course.credits} credits
-                            {enrollment.grade ? ` · Grade ${enrollment.grade}` : ""}
+                            {enrollment.grade
+                              ? ` · Grade ${enrollment.grade}`
+                              : ""}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <StatusBadge label={enrollment.status} />
                           <button
                             type="button"
-                            onClick={() => {
-                              unenrollStudent(enrollment.id);
-                              showToast(
-                                `Removed ${course.code} from enrollments`,
-                                "info"
-                              );
-                            }}
+                            onClick={() =>
+                              void handleUnenrollInDrawer(
+                                enrollment.id,
+                                course.code
+                              )
+                            }
                             title="Unenroll student"
                             aria-label={`Unenroll from ${course.code}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#71717a] hover:bg-[#fef2f2] hover:text-[#b91c1c] transition-colors cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#75787c] hover:bg-[#fef2f2] hover:text-[#b91c1c] transition-colors cursor-pointer"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -865,11 +1000,12 @@ function StudentsContent() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
+        onConfirm={() => void handleConfirmDelete()}
+        loading={saving}
         title="Delete Student Record"
         description={
           deleteTarget
-            ? `Are you sure you want to delete ${deleteTarget.firstName} ${deleteTarget.lastName} (${deleteTarget.studentCode})? This will also remove their course enrollments.`
+            ? `Are you sure you want to delete ${deleteTarget.firstName} ${deleteTarget.lastName} (${deleteTarget.studentCode})? This will also remove their user account and course enrollments.`
             : ""
         }
         confirmLabel="Delete Student"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,63 +19,72 @@ import { Avatar } from "@/components/ui/Avatar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EnrollmentTrendChart } from "@/components/dashboard/EnrollmentTrendChart";
 import { AcademicCalendarCard } from "@/components/dashboard/AcademicCalendarCard";
-import { useData } from "@/context/DataContext";
-import { DEPARTMENTS } from "@/data/seed";
+import { apiFetch } from "@/lib/api-client";
 import { Student } from "@/types";
+
+interface DashboardResponse {
+  metrics: {
+    totalStudents: number;
+    activeStudents: number;
+    openCourses: number;
+    totalCourses: number;
+    totalSeats: number;
+    activeEnrollments: number;
+    avgAttendance: number;
+    avgGpa: string;
+  };
+  departmentBreakdown: Array<{
+    department: string;
+    count: number;
+    pct: number;
+  }>;
+  recentStudents: Student[];
+}
+
+const DEPT_COLORS = ["#d97736", "#1d6b52", "#3b82f6", "#22864d"];
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { students, courses, enrollments, getStudentEnrollments } = useData();
+  const [data, setData] = useState<DashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const metrics = useMemo(() => {
-    const activeStudents = students.filter((s) => s.status === "ACTIVE").length;
-    const openCourses = courses.filter((c) => c.status === "OPEN").length;
-    const totalSeats = courses
-      .filter((c) => c.status !== "ARCHIVED" && c.status !== "DRAFT")
-      .reduce((acc, c) => acc + c.capacity, 0);
-    const activeEnrollments = enrollments.filter(
-      (e) => e.status === "ENROLLED"
-    ).length;
-    const avgAttendance =
-      students.length > 0
-        ? Math.round(
-            students.reduce((acc, s) => acc + s.attendanceRate, 0) / students.length
-          )
-        : 0;
-    const avgGpa =
-      students.length > 0
-        ? (students.reduce((acc, s) => acc + s.gpa, 0) / students.length).toFixed(2)
-        : "0.00";
-
-    return {
-      totalStudents: students.length,
-      activeStudents,
-      openCourses,
-      totalCourses: courses.length,
-      totalSeats,
-      activeEnrollments,
-      avgAttendance,
-      avgGpa,
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiFetch<DashboardResponse>("/api/dashboard/stats");
+        if (active) setData(res);
+      } catch {
+        // Error handled gracefully by empty/loading fallback
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
     };
-  }, [students, courses, enrollments]);
+  }, []);
 
-  const departmentBreakdown = useMemo(() => {
-    const colors = ["#d97736", "#1d6b52", "#3b82f6", "#22864d"];
-    return DEPARTMENTS.map((dept, index) => {
-      const count = students.filter((s) => s.department === dept).length;
-      const pct =
-        students.length > 0 ? Math.round((count / students.length) * 100) : 0;
-      return {
-        department: dept,
-        count,
-        pct,
-        color: colors[index % colors.length],
-        highlight: index === 1,
-      };
-    });
-  }, [students]);
+  const metrics = data?.metrics ?? {
+    totalStudents: 0,
+    activeStudents: 0,
+    openCourses: 0,
+    totalCourses: 0,
+    totalSeats: 0,
+    activeEnrollments: 0,
+    avgAttendance: 0,
+    avgGpa: "0.00",
+  };
 
-  const recentStudents = useMemo(() => students.slice(0, 6), [students]);
+  const departmentBreakdown = (data?.departmentBreakdown ?? []).map(
+    (item, index) => ({
+      ...item,
+      color: DEPT_COLORS[index % DEPT_COLORS.length],
+      highlight: index === 1,
+    })
+  );
+
+  const recentStudents = data?.recentStudents ?? [];
 
   const columns: Column<Student>[] = [
     {
@@ -88,7 +97,9 @@ export default function DashboardPage() {
             <Avatar name={fullName} size="md" />
             <div className="min-w-0">
               <p className="font-medium text-[#1c1d1f] truncate">{fullName}</p>
-              <p className="text-[12px] text-[#75787c] truncate">{student.email}</p>
+              <p className="text-[12px] text-[#75787c] truncate">
+                {student.email}
+              </p>
             </div>
           </div>
         );
@@ -108,7 +119,9 @@ export default function DashboardPage() {
       header: "Faculty & Cohort",
       render: (student) => (
         <div>
-          <p className="text-[#1c1d1f] whitespace-nowrap">{student.department}</p>
+          <p className="text-[#1c1d1f] whitespace-nowrap">
+            {student.department}
+          </p>
           <p className="text-[12px] text-[#8a8d91]">{student.cohort}</p>
         </div>
       ),
@@ -118,7 +131,7 @@ export default function DashboardPage() {
       header: "Enrollments",
       align: "center",
       render: (student) => {
-        const count = getStudentEnrollments(student.id).filter(
+        const count = (student.enrollments ?? []).filter(
           (e) => e.status === "ENROLLED"
         ).length;
         return (
@@ -183,7 +196,6 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Clean Minimal Geometric Academic Illustration */}
           <div className="hidden md:flex items-end shrink-0 pr-2" aria-hidden="true">
             <svg
               width="196"
@@ -251,42 +263,42 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* 4 Tactile KPI Stat Cards (Emedley + EduRashi style) */}
+      {/* 4 Tactile KPI Stat Cards */}
       <section aria-label="Key academic statistics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Total Students"
-            value={metrics.totalStudents}
+            value={loading ? "—" : metrics.totalStudents}
             icon={<Users className="h-[18px] w-[18px]" />}
             iconTone="peach"
-            trend={`${metrics.activeStudents} active`}
+            trend={loading ? "..." : `${metrics.activeStudents} active`}
             trendTone="positive"
             helper="4 departments"
           />
           <StatCard
             label="Active Courses"
-            value={metrics.openCourses}
+            value={loading ? "—" : metrics.openCourses}
             icon={<BookOpen className="h-[18px] w-[18px]" />}
             iconTone="emerald"
-            trend={`${metrics.totalCourses} total`}
+            trend={loading ? "..." : `${metrics.totalCourses} total`}
             trendTone="peach"
             helper={`${metrics.totalSeats} seats`}
           />
           <StatCard
             label="Active Enrollments"
-            value={metrics.activeEnrollments}
+            value={loading ? "—" : metrics.activeEnrollments}
             icon={<ClipboardCheck className="h-[18px] w-[18px]" />}
             iconTone="charcoal"
-            trend="+12% term"
+            trend="Live DB"
             trendTone="positive"
             helper="Current semester"
           />
           <StatCard
             label="Attendance Rate"
-            value={`${metrics.avgAttendance}%`}
+            value={loading ? "—" : `${metrics.avgAttendance}%`}
             icon={<TrendingUp className="h-[18px] w-[18px]" />}
             iconTone="mint"
-            trend={`Avg GPA ${metrics.avgGpa}`}
+            trend={loading ? "..." : `Avg GPA ${metrics.avgGpa}`}
             trendTone="positive"
             helper="Good standing"
           />
@@ -300,7 +312,6 @@ export default function DashboardPage() {
         </div>
 
         <div className="lg:col-span-4 flex flex-col gap-5">
-          {/* Emedley-style Department Capacity Meters */}
           <div className="rounded-2xl border border-[#eae8e1] bg-white p-5 shadow-[0_2px_10px_-2px_rgba(28,29,31,0.04)]">
             <div className="flex items-start justify-between">
               <div>
@@ -367,12 +378,11 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* EduRashi-style Clean Academic Calendar */}
           <AcademicCalendarCard />
         </div>
       </section>
 
-      {/* Bottom Table: Emedley-style "Visualize Your Academic Success" */}
+      {/* Bottom Table */}
       <section>
         <DataTable
           columns={columns}

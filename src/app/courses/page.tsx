@@ -28,7 +28,8 @@ import { Input, Select, Textarea } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
 import { useData } from "@/context/DataContext";
 import { DEPARTMENTS } from "@/data/seed";
-import { Course, CourseStatus } from "@/types";
+import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { Course, CourseStatus, PaginationMeta, Student } from "@/types";
 
 const PAGE_SIZE = 8;
 
@@ -60,17 +61,18 @@ const EMPTY_COURSE_FORM: CourseFormState = {
 
 function CoursesContent() {
   const { showToast } = useToast();
-  const {
-    courses,
-    students,
-    addCourse,
-    updateCourse,
-    deleteCourse,
-    enrollStudent,
-    unenrollStudent,
-    getCourseEnrollments,
-    getCourseEnrollmentCount,
-  } = useData();
+  const { refreshActivities } = useData();
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [activeStudents, setActiveStudents] = useState<Student[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [query, setQuery] = useState("");
   const [deptFilter, setDeptFilter] = useState("ALL");
@@ -82,48 +84,74 @@ function CoursesContent() {
   const [form, setForm] = useState<CourseFormState>(EMPTY_COURSE_FORM);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  const [viewingCourseId, setViewingCourseId] = useState<string | null>(null);
+  const [viewingCourse, setViewingCourse] = useState<Course | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
   const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
 
-  const getEffectiveStatus = useCallback(
-    (course: Course): CourseStatus => {
-      if (course.status === "OPEN") {
-        const enrolled = getCourseEnrollmentCount(course.id);
-        if (enrolled >= course.capacity) return "FULL";
+  const fetchCourses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(PAGE_SIZE),
+      });
+      if (query.trim()) params.set("search", query.trim());
+      if (deptFilter !== "ALL") params.set("department", deptFilter);
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+
+      const res = await apiFetch<{
+        data: Course[];
+        pagination: PaginationMeta;
+      }>(`/api/courses?${params.toString()}`);
+      setCourses(res.data);
+      setPagination(res.pagination);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Failed to load courses",
+        "error"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [page, query, deptFilter, statusFilter, showToast]);
+
+  const fetchActiveStudents = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ data: Student[] }>(
+        "/api/students?status=ACTIVE&limit=100"
+      );
+      setActiveStudents(res.data);
+    } catch {
+      // Ignore silently
+    }
+  }, []);
+
+  const loadCourseDetails = useCallback(
+    async (courseId: string) => {
+      try {
+        const res = await apiFetch<{ data: Course }>(
+          `/api/courses/${courseId}`
+        );
+        setViewingCourse(res.data);
+      } catch (err) {
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Unable to load course roster",
+          "error"
+        );
       }
-      return course.status;
     },
-    [getCourseEnrollmentCount]
+    [showToast]
   );
 
-  const filteredCourses = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return courses.filter((c) => {
-      const matchesQuery =
-        !q ||
-        c.code.toLowerCase().includes(q) ||
-        c.title.toLowerCase().includes(q) ||
-        c.instructor.toLowerCase().includes(q);
-      const matchesDept = deptFilter === "ALL" || c.department === deptFilter;
-      const effectiveStatus = getEffectiveStatus(c);
-      const matchesStatus =
-        statusFilter === "ALL" || effectiveStatus === statusFilter;
-      return matchesQuery && matchesDept && matchesStatus;
-    });
-  }, [courses, query, deptFilter, statusFilter, getEffectiveStatus]);
+  useEffect(() => {
+    void fetchCourses();
+  }, [fetchCourses]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredCourses.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginatedCourses = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredCourses.slice(start, start + PAGE_SIZE);
-  }, [filteredCourses, safePage]);
-
-  const viewingCourse = useMemo(
-    () => courses.find((c) => c.id === viewingCourseId) ?? null,
-    [courses, viewingCourseId]
-  );
+  useEffect(() => {
+    void fetchActiveStudents();
+  }, [fetchActiveStudents]);
 
   const hasActiveFilters =
     query.trim() !== "" || deptFilter !== "ALL" || statusFilter !== "ALL";
@@ -153,7 +181,7 @@ function CoursesContent() {
       capacity: String(course.capacity),
       schedule: course.schedule,
       semester: course.semester,
-      status: course.status,
+      status: course.status === "FULL" ? "OPEN" : course.status,
       description: course.description,
     });
     setFormErrors({});
@@ -177,7 +205,7 @@ function CoursesContent() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSaveCourse = (e: React.FormEvent) => {
+  const handleSaveCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
 
@@ -195,48 +223,74 @@ function CoursesContent() {
         form.description.trim() || "Syllabus and course details pending update.",
     };
 
-    if (editingCourse) {
-      updateCourse(editingCourse.id, payload);
-      showToast(`Updated ${payload.code} ${payload.title}`);
-    } else {
-      addCourse(payload);
-      showToast(`Created ${payload.code} ${payload.title}`);
+    setSaving(true);
+    try {
+      if (editingCourse) {
+        await apiFetch(`/api/courses/${editingCourse.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        showToast(`Updated ${payload.code} ${payload.title}`);
+      } else {
+        await apiFetch("/api/courses", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        showToast(`Created ${payload.code} ${payload.title}`);
+      }
+      setFormOpen(false);
+      await Promise.all([fetchCourses(), refreshActivities()]);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.details) {
+        setFormErrors(err.details);
+      }
+      showToast(
+        err instanceof ApiClientError ? err.message : "Failed to save course",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
-    setFormOpen(false);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     const label = `${deleteTarget.code} ${deleteTarget.title}`;
-    deleteCourse(deleteTarget.id);
-    if (viewingCourseId === deleteTarget.id) {
-      setViewingCourseId(null);
+    setSaving(true);
+    try {
+      await apiFetch(`/api/courses/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      if (viewingCourse?.id === deleteTarget.id) {
+        setViewingCourse(null);
+      }
+      setDeleteTarget(null);
+      showToast(`Deleted ${label}`, "info");
+      await Promise.all([fetchCourses(), refreshActivities()]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Failed to delete course",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
-    setDeleteTarget(null);
-    showToast(`Deleted ${label}`, "info");
   };
 
   const rosterItems = useMemo(() => {
     if (!viewingCourse) return [];
-    return getCourseEnrollments(viewingCourse.id)
-      .map((enrollment) => ({
-        enrollment,
-        student: students.find((s) => s.id === enrollment.studentId),
-      }))
-      .filter((item) => item.student !== undefined);
-  }, [viewingCourse, getCourseEnrollments, students]);
+    return (viewingCourse.enrollments ?? []).filter((e) => e.student);
+  }, [viewingCourse]);
 
   const eligibleStudentsToEnroll = useMemo(() => {
     if (!viewingCourse) return [];
     const enrolledIds = new Set(
-      getCourseEnrollments(viewingCourse.id)
+      (viewingCourse.enrollments ?? [])
         .filter((e) => e.status !== "DROPPED")
         .map((e) => e.studentId)
     );
-    return students.filter(
-      (s) => s.status === "ACTIVE" && !enrolledIds.has(s.id)
-    );
-  }, [viewingCourse, getCourseEnrollments, students]);
+    return activeStudents.filter((s) => !enrolledIds.has(s.id));
+  }, [viewingCourse, activeStudents]);
 
   useEffect(() => {
     if (eligibleStudentsToEnroll.length > 0) {
@@ -246,14 +300,51 @@ function CoursesContent() {
     }
   }, [eligibleStudentsToEnroll]);
 
-  const handleEnrollStudentInCourse = () => {
+  const handleEnrollStudentInCourse = async () => {
     if (!viewingCourse || !selectedStudentId) return;
-    const res = enrollStudent(selectedStudentId, viewingCourse.id);
-    if (!res.ok) {
-      showToast(res.error ?? "Unable to enroll student", "error");
-      return;
+    try {
+      await apiFetch("/api/enrollments", {
+        method: "POST",
+        body: JSON.stringify({
+          studentId: selectedStudentId,
+          courseId: viewingCourse.id,
+        }),
+      });
+      showToast(`Enrolled student in ${viewingCourse.code}`);
+      await Promise.all([
+        loadCourseDetails(viewingCourse.id),
+        fetchCourses(),
+        refreshActivities(),
+      ]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Unable to enroll student",
+        "error"
+      );
     }
-    showToast(`Enrolled student in ${viewingCourse.code}`);
+  };
+
+  const handleRemoveFromCourse = async (
+    enrollmentId: string,
+    studentName: string
+  ) => {
+    if (!viewingCourse) return;
+    try {
+      await apiFetch(`/api/enrollments/${enrollmentId}`, {
+        method: "DELETE",
+      });
+      showToast(`Removed ${studentName} from ${viewingCourse.code}`, "info");
+      await Promise.all([
+        loadCourseDetails(viewingCourse.id),
+        fetchCourses(),
+        refreshActivities(),
+      ]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.message : "Unable to remove student",
+        "error"
+      );
+    }
   };
 
   const columns: Column<Course>[] = [
@@ -270,7 +361,7 @@ function CoursesContent() {
               {course.title}
             </span>
           </div>
-          <p className="mt-0.5 text-[12px] text-[#71717a]">
+          <p className="mt-0.5 text-[12px] text-[#75787c]">
             {course.semester} · {course.credits} credits
           </p>
         </div>
@@ -280,7 +371,7 @@ function CoursesContent() {
       key: "department",
       header: "Department",
       render: (course) => (
-        <span className="text-[#52525b] whitespace-nowrap">
+        <span className="text-[#5c5f62] whitespace-nowrap">
           {course.department}
         </span>
       ),
@@ -289,7 +380,7 @@ function CoursesContent() {
       key: "instructor",
       header: "Instructor",
       render: (course) => (
-        <span className="text-[#18181b] whitespace-nowrap">
+        <span className="text-[#1c1d1f] whitespace-nowrap">
           {course.instructor}
         </span>
       ),
@@ -298,7 +389,7 @@ function CoursesContent() {
       key: "schedule",
       header: "Schedule",
       render: (course) => (
-        <span className="text-[12.5px] text-[#52525b] whitespace-nowrap tabular-nums">
+        <span className="text-[12.5px] text-[#5c5f62] whitespace-nowrap tabular-nums">
           {course.schedule}
         </span>
       ),
@@ -307,15 +398,15 @@ function CoursesContent() {
       key: "capacity",
       header: "Enrolled",
       render: (course) => {
-        const count = getCourseEnrollmentCount(course.id);
+        const count = course.enrolledCount ?? 0;
         const pct = Math.min(100, Math.round((count / course.capacity) * 100));
         return (
           <div className="w-28 space-y-1">
             <div className="flex items-center justify-between text-[12px] tabular-nums">
-              <span className="font-medium text-[#18181b]">
+              <span className="font-medium text-[#1c1d1f]">
                 {count} / {course.capacity}
               </span>
-              <span className="text-[#71717a]">{pct}%</span>
+              <span className="text-[#75787c]">{pct}%</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-[#f2f0ea] overflow-hidden">
               <div
@@ -333,7 +424,7 @@ function CoursesContent() {
       key: "status",
       header: "Status",
       align: "center",
-      render: (course) => <StatusBadge label={getEffectiveStatus(course)} />,
+      render: (course) => <StatusBadge label={course.status} />,
     },
     {
       key: "actions",
@@ -347,7 +438,7 @@ function CoursesContent() {
             {
               label: "Roster & Enrollments",
               icon: <Users className="h-4 w-4" />,
-              onClick: () => setViewingCourseId(course.id),
+              onClick: () => void loadCourseDetails(course.id),
             },
             {
               label: "Edit Course",
@@ -367,11 +458,16 @@ function CoursesContent() {
     },
   ];
 
+  const viewingEnrolledCount = viewingCourse
+    ? (viewingCourse.enrollments ?? []).filter((e) => e.status === "ENROLLED")
+        .length
+    : 0;
+
   return (
     <AppShell requiredRole="ADMIN">
       <PageHeader
         title="Courses"
-        meta={`${courses.length} courses`}
+        meta={`${pagination.total} courses`}
         description="Organize curriculum offerings, seat capacities, and student rosters."
         actions={
           <Button
@@ -436,42 +532,49 @@ function CoursesContent() {
       {/* Table */}
       <DataTable
         columns={columns}
-        data={paginatedCourses}
+        data={courses}
         rowKey={(row) => row.id}
-        onRowClick={(course) => setViewingCourseId(course.id)}
+        onRowClick={(course) => void loadCourseDetails(course.id)}
         emptyState={
-          <EmptyState
-            icon={<BookOpen className="h-5 w-5" />}
-            title="No courses found"
-            description={
-              hasActiveFilters
-                ? "No courses match your current search or filter settings."
-                : "Create your first course to start enrolling students."
-            }
-            action={
-              hasActiveFilters ? (
-                <Button variant="secondary" onClick={resetFilters}>
-                  Reset filters
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  icon={<Plus className="h-4 w-4" />}
-                  onClick={openCreateModal}
-                >
-                  Create Course
-                </Button>
-              )
-            }
-          />
+          loading ? (
+            <div className="py-14 text-center text-[13.5px] text-[#75787c]">
+              Loading courses...
+            </div>
+          ) : (
+            <EmptyState
+              icon={<BookOpen className="h-5 w-5" />}
+              title="No courses found"
+              description={
+                hasActiveFilters
+                  ? "No courses match your current search or filter settings."
+                  : "Create your first course to start enrolling students."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button variant="secondary" onClick={resetFilters}>
+                    Reset filters
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    pill
+                    icon={<Plus className="h-4 w-4" />}
+                    onClick={openCreateModal}
+                  >
+                    Create Course
+                  </Button>
+                )
+              }
+            />
+          )
         }
       />
 
       <Pagination
-        currentPage={safePage}
-        totalPages={totalPages}
-        totalItems={filteredCourses.length}
-        pageSize={PAGE_SIZE}
+        currentPage={pagination.page}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.total}
+        pageSize={pagination.limit}
         onPageChange={setPage}
       />
 
@@ -488,10 +591,19 @@ function CoursesContent() {
         size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => setFormOpen(false)}
+              disabled={saving}
+            >
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form="course-form">
+            <Button
+              variant="primary"
+              type="submit"
+              form="course-form"
+              loading={saving}
+            >
               {editingCourse ? "Save Changes" : "Create Course"}
             </Button>
           </>
@@ -596,7 +708,7 @@ function CoursesContent() {
       {/* Slide-Over Course Roster & Enrollment Drawer */}
       <Modal
         open={Boolean(viewingCourse)}
-        onClose={() => setViewingCourseId(null)}
+        onClose={() => setViewingCourse(null)}
         variant="drawer"
         size="lg"
         title={
@@ -615,7 +727,7 @@ function CoursesContent() {
                 icon={<Pencil className="h-3.5 w-3.5" />}
                 onClick={() => {
                   const target = viewingCourse;
-                  setViewingCourseId(null);
+                  setViewingCourse(null);
                   openEditModal(target);
                 }}
               >
@@ -623,7 +735,7 @@ function CoursesContent() {
               </Button>
               <Button
                 variant="primary"
-                onClick={() => setViewingCourseId(null)}
+                onClick={() => setViewingCourse(null)}
               >
                 Done
               </Button>
@@ -633,19 +745,24 @@ function CoursesContent() {
       >
         {viewingCourse && (
           <div className="space-y-6">
-            {/* Course Metadata Card */}
             <div className="rounded-2xl border border-[#eae8e1] bg-[#faf9f6] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <StatusBadge label={getEffectiveStatus(viewingCourse)} />
-                <span className="text-[12.5px] font-medium text-[#18181b] tabular-nums">
-                  {getCourseEnrollmentCount(viewingCourse.id)} /{" "}
-                  {viewingCourse.capacity} seats filled
+                <StatusBadge
+                  label={
+                    viewingCourse.status === "OPEN" &&
+                    viewingEnrolledCount >= viewingCourse.capacity
+                      ? "FULL"
+                      : viewingCourse.status
+                  }
+                />
+                <span className="text-[12.5px] font-medium text-[#1c1d1f] tabular-nums">
+                  {viewingEnrolledCount} / {viewingCourse.capacity} seats filled
                 </span>
               </div>
-              <p className="text-[13px] text-[#52525b] leading-5">
+              <p className="text-[13px] text-[#5c5f62] leading-5">
                 {viewingCourse.description}
               </p>
-              <div className="flex flex-wrap items-center gap-4 pt-1 text-[12px] text-[#71717a]">
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-[12px] text-[#75787c]">
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5" />
                   {viewingCourse.schedule}
@@ -656,20 +773,19 @@ function CoursesContent() {
               </div>
             </div>
 
-            {/* Enroll Student Control */}
             <div>
-              <h3 className="text-[13.5px] font-medium text-[#18181b] mb-2.5">
+              <h3 className="text-[13.5px] font-medium text-[#1c1d1f] mb-2.5">
                 Enroll Student
               </h3>
               {viewingCourse.status === "DRAFT" ||
               viewingCourse.status === "ARCHIVED" ? (
-                <p className="rounded-lg border border-[#efefe9] bg-[#fafaf8] px-3.5 py-2.5 text-[12.5px] text-[#71717a]">
+                <p className="rounded-xl border border-[#efede7] bg-[#faf9f6] px-3.5 py-2.5 text-[12.5px] text-[#75787c]">
                   Set course status to Open before enrolling students.
                 </p>
-              ) : getCourseEnrollmentCount(viewingCourse.id) >=
-                viewingCourse.capacity ? (
-                <p className="rounded-lg border border-[#f5dfa3] bg-[#fffbeb] px-3.5 py-2.5 text-[12.5px] text-[#92400e]">
-                  This course has reached maximum capacity. Increase capacity to enroll more students.
+              ) : viewingEnrolledCount >= viewingCourse.capacity ? (
+                <p className="rounded-xl border border-[#f5dfa3] bg-[#fffbeb] px-3.5 py-2.5 text-[12.5px] text-[#92400e]">
+                  This course has reached maximum capacity. Increase capacity to
+                  enroll more students.
                 </p>
               ) : eligibleStudentsToEnroll.length > 0 ? (
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -681,40 +797,41 @@ function CoursesContent() {
                   >
                     {eligibleStudentsToEnroll.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.firstName} {s.lastName} ({s.studentCode}) — {s.department}
+                        {s.firstName} {s.lastName} ({s.studentCode}) —{" "}
+                        {s.department}
                       </option>
                     ))}
                   </select>
                   <Button
                     variant="primary"
                     icon={<UserPlus className="h-4 w-4" />}
-                    onClick={handleEnrollStudentInCourse}
+                    onClick={() => void handleEnrollStudentInCourse()}
                   >
                     Enroll
                   </Button>
                 </div>
               ) : (
-                <p className="rounded-lg border border-[#efefe9] bg-[#fafaf8] px-3.5 py-2.5 text-[12.5px] text-[#71717a]">
+                <p className="rounded-xl border border-[#efede7] bg-[#faf9f6] px-3.5 py-2.5 text-[12.5px] text-[#75787c]">
                   All active students are already enrolled in this course.
                 </p>
               )}
             </div>
 
-            {/* Course Roster */}
             <div>
-              <h3 className="text-[13.5px] font-medium text-[#18181b] mb-2.5">
+              <h3 className="text-[13.5px] font-medium text-[#1c1d1f] mb-2.5">
                 Enrolled Students ({rosterItems.length})
               </h3>
               {rosterItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#d4d4cc] py-8 text-center">
+                <div className="rounded-2xl border border-dashed border-[#d8d5cc] py-8 text-center">
                   <Users className="mx-auto h-5 w-5 text-[#a1a1aa]" />
-                  <p className="mt-2 text-[13px] text-[#71717a]">
+                  <p className="mt-2 text-[13px] text-[#75787c]">
                     No students enrolled in this course yet.
                   </p>
                 </div>
               ) : (
                 <div className="divide-y divide-[#f0eee8] rounded-2xl border border-[#eae8e1] bg-white">
-                  {rosterItems.map(({ enrollment, student }) => {
+                  {rosterItems.map((enrollment) => {
+                    const student = enrollment.student;
                     if (!student) return null;
                     const fullName = `${student.firstName} ${student.lastName}`;
                     return (
@@ -725,10 +842,10 @@ function CoursesContent() {
                         <div className="flex items-center gap-3 min-w-0">
                           <Avatar name={fullName} size="sm" />
                           <div className="min-w-0">
-                            <p className="text-[13.5px] font-medium text-[#18181b] truncate">
+                            <p className="text-[13.5px] font-medium text-[#1c1d1f] truncate">
                               {fullName}
                             </p>
-                            <p className="text-[12px] text-[#71717a] tabular-nums">
+                            <p className="text-[12px] text-[#75787c] tabular-nums">
                               {student.studentCode} · {student.department}
                             </p>
                           </div>
@@ -737,16 +854,15 @@ function CoursesContent() {
                           <StatusBadge label={enrollment.status} />
                           <button
                             type="button"
-                            onClick={() => {
-                              unenrollStudent(enrollment.id);
-                              showToast(
-                                `Removed ${fullName} from ${viewingCourse.code}`,
-                                "info"
-                              );
-                            }}
+                            onClick={() =>
+                              void handleRemoveFromCourse(
+                                enrollment.id,
+                                fullName
+                              )
+                            }
                             title="Remove from course"
                             aria-label={`Remove ${fullName} from course`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#71717a] hover:bg-[#fef2f2] hover:text-[#b91c1c] transition-colors cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#75787c] hover:bg-[#fef2f2] hover:text-[#b91c1c] transition-colors cursor-pointer"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -765,7 +881,8 @@ function CoursesContent() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
+        onConfirm={() => void handleConfirmDelete()}
+        loading={saving}
         title="Delete Course"
         description={
           deleteTarget
