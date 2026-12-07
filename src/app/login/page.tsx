@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Eye,
@@ -224,6 +225,15 @@ export default function LoginPage() {
                   </span>
                 </div>
               </button>
+            </div>
+            <div className="mt-4 flex items-center justify-between text-[12px] text-[#75787c]">
+              <span>Interactive OpenAPI Specification</span>
+              <Link
+                href="/docs"
+                className="font-medium text-[#1d6b52] hover:underline"
+              >
+                Swagger API Docs →
+              </Link>
             </div>
           </div>
         </div>
