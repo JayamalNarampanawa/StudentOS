@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Users,
@@ -19,30 +18,14 @@ import { DataTable, Column } from "@/components/ui/DataTable";
 import { Avatar } from "@/components/ui/Avatar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
-  CalendarSkeleton,
-  ChartSkeleton,
   Skeleton,
   StatCardSkeleton,
   TableSkeleton,
 } from "@/components/ui/Skeleton";
+import { EnrollmentTrendChart } from "@/components/dashboard/EnrollmentTrendChart";
+import { AcademicCalendarCard } from "@/components/dashboard/AcademicCalendarCard";
 import { apiFetch } from "@/lib/api-client";
 import { Student } from "@/types";
-
-const EnrollmentTrendChart = dynamic(
-  () =>
-    import("@/components/dashboard/EnrollmentTrendChart").then(
-      (mod) => mod.EnrollmentTrendChart
-    ),
-  { loading: () => <ChartSkeleton /> }
-);
-
-const AcademicCalendarCard = dynamic(
-  () =>
-    import("@/components/dashboard/AcademicCalendarCard").then(
-      (mod) => mod.AcademicCalendarCard
-    ),
-  { loading: () => <CalendarSkeleton /> }
-);
 
 interface DashboardResponse {
   metrics: {
