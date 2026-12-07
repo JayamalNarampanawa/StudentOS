@@ -1,0 +1,89 @@
+"use client";
+
+import React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+interface PaginationProps {
+  currentPage: number;
+  totalPages: number;
+  totalItems: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  className?: string;
+}
+
+export function Pagination({
+  currentPage,
+  totalPages,
+  totalItems,
+  pageSize,
+  onPageChange,
+  className,
+}: PaginationProps) {
+  if (totalItems === 0) return null;
+
+  const start = (currentPage - 1) * pageSize + 1;
+  const end = Math.min(currentPage * pageSize, totalItems);
+
+  const pages: number[] = [];
+  for (let i = 1; i <= totalPages; i += 1) {
+    pages.push(i);
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-1 py-1",
+        className
+      )}
+    >
+      <p className="text-[13px] text-[#71717a] tabular-nums">
+        Showing <span className="font-medium text-[#18181b]">{start}</span> to{" "}
+        <span className="font-medium text-[#18181b]">{end}</span> of{" "}
+        <span className="font-medium text-[#18181b]">{totalItems}</span> results
+      </p>
+
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => onPageChange(currentPage - 1)}
+            aria-label="Previous page"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e6e6e0] bg-white text-[#52525b] hover:bg-[#f2f2ee] hover:text-[#18181b] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          {pages.map((page) => (
+            <button
+              key={page}
+              type="button"
+              onClick={() => onPageChange(page)}
+              aria-current={page === currentPage ? "page" : undefined}
+              className={cn(
+                "inline-flex h-8 min-w-[32px] px-2 items-center justify-center rounded-lg text-[13px] font-medium tabular-nums transition-colors cursor-pointer",
+                page === currentPage
+                  ? "bg-[#1b4d3e] text-white border border-[#1b4d3e]"
+                  : "border border-[#e6e6e0] bg-white text-[#52525b] hover:bg-[#f2f2ee] hover:text-[#18181b]"
+              )}
+            >
+              {page}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => onPageChange(currentPage + 1)}
+            aria-label="Next page"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e6e6e0] bg-white text-[#52525b] hover:bg-[#f2f2ee] hover:text-[#18181b] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
