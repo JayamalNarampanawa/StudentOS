@@ -6,18 +6,19 @@ Full-stack Next.js (App Router, TypeScript, Tailwind CSS), Prisma ORM, and Postg
 
 - **JWT Authentication & Security**:
   - Access (`15m`) and Refresh (`7d`) JWTs signed with HS256 (`jose`), stored in `HttpOnly` cookies and returned as Bearer tokens for API clients.
-  - Refresh token rotation and server-side revocation in PostgreSQL (`RefreshToken` table).
-  - Password hashing with `bcryptjs` (cost factor 12).
-  - Sliding-window rate limiting on `/api/auth/login` (`429 Too Many Requests`).
+  - Refresh token rotation with replay/reuse detection and server-side revocation in PostgreSQL (`RefreshToken` table).
+  - Password hashing with `bcryptjs` (cost factor 12) plus authenticated password rotation (`POST /api/auth/change-password`).
+  - Sliding-window rate limiting on auth endpoints (`429 Too Many Requests`), CSRF same-origin enforcement on cookie mutations, and hardened security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`).
   - Server-enforced Role-Based Access Control (`ADMIN`, `STUDENT`) across Next.js middleware and all API route handlers.
 - **Admin Console**:
   - **Overview (`/dashboard`)**: Live KPI statistics, enrollment & completion trend chart, department distribution, academic calendar, and recent student records.
   - **Students (`/students`)**: Server-side search, department/status filters, pagination, CSV export, create/edit student modal, delete confirmation, and slide-over enrollment drawer.
   - **Courses (`/courses`)**: Server-side search, department/status filters, seat capacity tracking, create/edit/delete courses, and slide-over student roster enrollment manager.
-  - **Audit Logs**: Tracked in PostgreSQL (`AuditLog`) and surfaced in the Admin notifications menu and `/api/audit-logs`.
+  - **Enrollments & Grades (`/enrollments`)**: Manage student-course enrollments, update academic progress and letter grades, filter by course/status, and export CSV.
+  - **Activity Log (`/audit-logs`)**: Searchable and filterable system audit trail tracked in PostgreSQL (`AuditLog`).
 - **Student Portal**:
-  - **My Courses (`/student`)**: Personal academic standing, enrolled courses, schedules, progress, and grades.
-  - **My Profile (`/student/profile`)**: View institutional records and update personal contact details (`PATCH /api/student/me`).
+  - **My Courses (`/student`)**: Personal academic standing, enrolled courses with slide-over syllabus drawer, progress, grades, and open Course Catalog browser.
+  - **My Profile (`/student/profile`)**: View institutional records, update personal contact details (`PATCH /api/student/me`), and change password.
 - **Interactive API Documentation & CI**:
   - Interactive Swagger UI at `/docs` and OpenAPI 3.0.3 JSON at `/api/docs/openapi.json`.
   - Complete Markdown reference in [`API.md`](./API.md) and Postman collection in [`postman_collection.json`](./postman_collection.json).

@@ -8,6 +8,10 @@ export const openApiSpec = {
   },
   servers: [
     {
+      url: "/",
+      description: "Current host (Production / Local)",
+    },
+    {
       url: "http://localhost:3000",
       description: "Local / Docker Server",
     },
@@ -192,6 +196,34 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/auth/change-password": {
+      post: {
+        tags: ["Auth"],
+        summary: "Change authenticated user's password and rotate session",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["currentPassword", "newPassword", "confirmPassword"],
+                properties: {
+                  currentPassword: { type: "string" },
+                  newPassword: { type: "string", minLength: 8 },
+                  confirmPassword: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Password updated" },
+          "400": { description: "Validation error or incorrect current password" },
+          "401": { description: "Unauthorized" },
+        },
+      },
+    },
     "/api/dashboard/stats": {
       get: {
         tags: ["Admin Dashboard"],
@@ -210,7 +242,9 @@ export const openApiSpec = {
         summary: "List recent audit logs (Admin only)",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         parameters: [
-          { name: "limit", in: "query", schema: { type: "integer", default: 20 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 25 } },
+          { name: "entityType", in: "query", schema: { type: "string", enum: ["ALL", "AUTH", "STUDENT", "COURSE", "ENROLLMENT"] } },
+          { name: "search", in: "query", schema: { type: "string" } },
         ],
         responses: { "200": { description: "Recent audit logs" } },
       },
@@ -334,9 +368,16 @@ export const openApiSpec = {
     "/api/enrollments": {
       get: {
         tags: ["Enrollments"],
-        summary: "List all enrollments (Admin only)",
+        summary: "List enrollments with search, filters, and pagination (Admin only)",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-        responses: { "200": { description: "Enrollment list" } },
+        parameters: [
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "courseId", in: "query", schema: { type: "string" } },
+          { name: "status", in: "query", schema: { type: "string", enum: ["ALL", "ENROLLED", "COMPLETED", "DROPPED"] } },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10 } },
+        ],
+        responses: { "200": { description: "Paginated enrollment list" } },
       },
       post: {
         tags: ["Enrollments"],

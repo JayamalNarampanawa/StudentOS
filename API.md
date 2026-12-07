@@ -82,6 +82,12 @@ Returns the authenticated user's profile.
 - **Auth**: `ADMIN` or `STUDENT`
 - **200 OK**: `{ "user": { "id": "...", "email": "...", "name": "...", "role": "..." } }`
 
+#### `POST /api/auth/change-password`
+Rate-limited password update for authenticated `ADMIN` or `STUDENT` users. Revokes prior active refresh tokens and rotates session cookies.
+- **Body**: `{ "currentPassword": "...", "newPassword": "NewPass123", "confirmPassword": "NewPass123" }`
+- **200 OK**: `{ "message": "Password updated successfully." }`
+- **400 Bad Request**: Current password mismatch or policy failure.
+
 ---
 
 ### 3. Admin Dashboard & Audit Logs
@@ -159,7 +165,9 @@ Deletes course and cascading enrollments.
 ### 6. Enrollments (Admin Only)
 
 #### `GET /api/enrollments`
-Lists all enrollments.
+Lists enrollments with search, course/status filters, and pagination.
+- **Query Params**: `search`, `courseId`, `status` (`ALL` | `ENROLLED` | `COMPLETED` | `DROPPED`), `page` (default `1`), `limit` (default `10`)
+- **200 OK**: `{ "data": [...], "pagination": {...} }`
 
 #### `POST /api/enrollments`
 Enrolls a student in a course after checking course status (`OPEN`), duplicate enrollment (`409`), and seat capacity (`400`).
