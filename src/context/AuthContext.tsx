@@ -5,10 +5,12 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { AuthUser } from "@/types";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { clearAllCache } from "@/lib/query-cache";
 
 interface LoginResult {
   ok: boolean;
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           },
           false
         );
+        clearAllCache();
         setUser(data.user);
         setIsReady(true);
         return { ok: true, user: data.user };
@@ -77,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Clear local session regardless of network outcome
     } finally {
+      clearAllCache();
       setUser(null);
     }
   }, []);
@@ -85,13 +89,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{ user, isReady, login, logout, refreshUser, updateCurrentUser }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ user, isReady, login, logout, refreshUser, updateCurrentUser }),
+    [user, isReady, login, logout, refreshUser, updateCurrentUser]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

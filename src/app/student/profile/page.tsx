@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Save } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ArrowLeft, KeyRound, Save } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Avatar } from "@/components/ui/Avatar";
@@ -10,32 +11,46 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormControls";
 import { useToast } from "@/components/ui/Toast";
+import { ProfileSkeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { getCached, invalidateCache, setCached } from "@/lib/query-cache";
 import { Student } from "@/types";
 import { formatDate } from "@/lib/utils";
+
+const ChangePasswordModal = dynamic(() =>
+  import("@/components/auth/ChangePasswordModal").then(
+    (m) => m.ChangePasswordModal
+  )
+);
 
 export default function StudentProfilePage() {
   const { updateCurrentUser } = useAuth();
   const { showToast } = useToast();
 
-  const [student, setStudent] = useState<Student | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialProfile = getCached<{ data: Student }>("/api/student/me")?.data ?? null;
+  const [student, setStudent] = useState<Student | null>(initialProfile);
+  const [loading, setLoading] = useState(initialProfile === null);
   const [saving, setSaving] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [emergencyContact, setEmergencyContact] = useState("");
+  const [firstName, setFirstName] = useState(initialProfile?.firstName ?? "");
+  const [lastName, setLastName] = useState(initialProfile?.lastName ?? "");
+  const [phone, setPhone] = useState(initialProfile?.phone ?? "");
+  const [address, setAddress] = useState(initialProfile?.address ?? "");
+  const [emergencyContact, setEmergencyContact] = useState(
+    initialProfile?.emergencyContact ?? ""
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await apiFetch<{ data: Student }>("/api/student/me");
-        if (!active) return;
+        const res = await apiFetch<{ data: Student }>("/api/student/me", {
+          signal: controller.signal,
+        });
+        setCached("/api/student/me", res);
         const s = res.data;
         setStudent(s);
         setFirstName(s.firstName);
@@ -44,21 +59,18 @@ export default function StudentProfilePage() {
         setAddress(s.address);
         setEmergencyContact(s.emergencyContact);
       } catch (err) {
-        if (active) {
-          showToast(
-            err instanceof ApiClientError
-              ? err.message
-              : "Failed to load profile",
-            "error"
-          );
-        }
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast(
+          err instanceof ApiClientError
+            ? err.message
+            : "Failed to load profile",
+          "error"
+        );
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [showToast]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -82,6 +94,8 @@ export default function StudentProfilePage() {
           emergencyContact: emergencyContact.trim() || "Not provided",
         }),
       });
+      setCached("/api/student/me", res);
+      invalidateCache("/api/student");
       setStudent(res.data);
       updateCurrentUser({
         name: `${res.data.firstName} ${res.data.lastName}`,
@@ -109,21 +123,32 @@ export default function StudentProfilePage() {
         meta={student?.studentCode}
         description="View your institutional details and keep your contact information up to date."
         actions={
-          <Link href="/student">
-            <Button variant="secondary" pill icon={<ArrowLeft className="h-4 w-4" />}>
-              Back to Courses
+          <>
+            <Button
+              variant="secondary"
+              pill
+              icon={<KeyRound className="h-4 w-4" />}
+              onClick={() => setPasswordModalOpen(true)}
+            >
+              Change Password
             </Button>
-          </Link>
+            <Link href="/student">
+              <Button
+                variant="secondary"
+                pill
+                icon={<ArrowLeft className="h-4 w-4" />}
+              >
+                Back to Courses
+              </Button>
+            </Link>
+          </>
         }
       />
 
       {loading || !student ? (
-        <div className="rounded-2xl border border-[#eae8e1] bg-white p-12 text-center text-[13.5px] text-[#75787c]">
-          Loading your student profile...
-        </div>
+        <ProfileSkeleton />
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* Institutional Record Summary (Read-only) */}
           <div className="rounded-2xl border border-[#eae8e1] bg-white p-5 shadow-[0_2px_10px_-2px_rgba(28,29,31,0.04)] space-y-5 h-fit">
             <div className="flex items-center gap-3.5">
               <Avatar name={fullName} size="lg" />
@@ -169,7 +194,6 @@ export default function StudentProfilePage() {
             </dl>
           </div>
 
-          {/* Editable Personal Details Form */}
           <div className="lg:col-span-2 rounded-2xl border border-[#eae8e1] bg-white p-6 shadow-[0_2px_10px_-2px_rgba(28,29,31,0.04)]">
             <div className="border-b border-[#f0eee8] pb-4 mb-5">
               <h2 className="text-[15px] font-medium text-[#1c1d1f]">
@@ -242,6 +266,13 @@ export default function StudentProfilePage() {
             </form>
           </div>
         </div>
+      )}
+
+      {passwordModalOpen && (
+        <ChangePasswordModal
+          open={passwordModalOpen}
+          onClose={() => setPasswordModalOpen(false)}
+        />
       )}
     </AppShell>
   );

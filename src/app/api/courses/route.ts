@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { CourseStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
-import { handleApiError } from "@/lib/api-error";
+import { handleApiError, parseJsonBody } from "@/lib/api-error";
 import { recordAuditLog } from "@/lib/audit";
 import { serializeCourse } from "@/lib/serializers";
 import { createCourseSchema } from "@/lib/validators";
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth(req, ["ADMIN", "STUDENT"]);
+    const auth = await requireAuth(req, ["ADMIN", "STUDENT"]);
 
     const { searchParams } = req.nextUrl;
     const search = (searchParams.get("search") ?? "").trim();
@@ -25,13 +25,18 @@ export async function GET(req: NextRequest) {
     if (department !== "ALL") {
       where.department = department;
     }
-    if (
+
+    // Students may only view OPEN/FULL public catalog courses, never DRAFT or ARCHIVED
+    if (auth.role === "STUDENT") {
+      where.status = "OPEN";
+    } else if (
       status !== "ALL" &&
       ["OPEN", "FULL", "DRAFT", "ARCHIVED"].includes(status) &&
       status !== "FULL"
     ) {
       where.status = status as CourseStatus;
     }
+
     if (search) {
       where.OR = [
         { code: { contains: search, mode: "insensitive" } },
@@ -80,7 +85,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const admin = await requireAuth(req, ["ADMIN"]);
-    const body = await req.json();
+    const body = await parseJsonBody(req);
     const input = createCourseSchema.parse(body);
 
     const created = await prisma.course.create({

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
-import { ApiError, handleApiError } from "@/lib/api-error";
+import { ApiError, handleApiError, parseJsonBody } from "@/lib/api-error";
 import { recordAuditLog } from "@/lib/audit";
 import { serializeStudent } from "@/lib/serializers";
 import { updateSelfProfileSchema } from "@/lib/validators";
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const auth = await requireAuth(req, ["STUDENT"]);
-    const body = await req.json();
+    const body = await parseJsonBody(req);
     const input = updateSelfProfileSchema.parse(body);
 
     const existing = await prisma.student.findUnique({

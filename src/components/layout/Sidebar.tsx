@@ -2,19 +2,22 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutGrid,
   Users,
   BookOpen,
+  ClipboardList,
+  Activity,
   UserCircle,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  GraduationCap,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { prefetchCached } from "@/lib/query-cache";
 import { UserRole } from "@/types";
 
 interface NavItem {
@@ -48,6 +51,16 @@ const adminNavItems: NavItem[] = [
     href: "/courses",
     icon: <BookOpen className="h-[18px] w-[18px]" />,
   },
+  {
+    label: "Enrollments",
+    href: "/enrollments",
+    icon: <ClipboardList className="h-[18px] w-[18px]" />,
+  },
+  {
+    label: "Activity Log",
+    href: "/audit-logs",
+    icon: <Activity className="h-[18px] w-[18px]" />,
+  },
 ];
 
 const studentNavItems: NavItem[] = [
@@ -62,6 +75,16 @@ const studentNavItems: NavItem[] = [
     icon: <UserCircle className="h-[18px] w-[18px]" />,
   },
 ];
+
+const PREFETCH_ENDPOINT_MAP: Record<string, string> = {
+  "/dashboard": "/api/dashboard/stats",
+  "/students": "/api/students?page=1&limit=8",
+  "/courses": "/api/courses?page=1&limit=8",
+  "/enrollments": "/api/enrollments?page=1&limit=10",
+  "/audit-logs": "/api/audit-logs?limit=50",
+  "/student": "/api/student/courses",
+  "/student/profile": "/api/student/me",
+};
 
 export function Sidebar({
   role,
@@ -96,9 +119,14 @@ export function Sidebar({
             onClick={isMobile ? onCloseMobile : undefined}
             className="flex items-center gap-2.5 min-w-0"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1d6b52] text-white shadow-[0_2px_6px_rgba(29,107,82,0.2)]">
-              <GraduationCap className="h-[19px] w-[19px]" />
-            </span>
+            <Image
+              src="/images/studentos-logo.png"
+              alt="StudentOS logo"
+              width={38}
+              height={38}
+              priority
+              className="h-[38px] w-[38px] shrink-0 rounded-full object-cover shadow-[0_2px_6px_rgba(28,29,31,0.08)]"
+            />
             {!isCompact && (
               <div className="min-w-0">
                 <span className="block text-[16px] font-semibold tracking-[-0.02em] text-[#1c1d1f] leading-none">
@@ -139,10 +167,16 @@ export function Sidebar({
         <nav className="flex-1 px-3.5 py-3 space-y-1.5" aria-label="Main navigation">
           {navItems.map((item) => {
             const active = isActive(item.href);
+            const prefetchTarget = PREFETCH_ENDPOINT_MAP[item.href];
+            const triggerPrefetch = () => {
+              if (prefetchTarget) prefetchCached(prefetchTarget);
+            };
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                onMouseEnter={triggerPrefetch}
+                onFocus={triggerPrefetch}
                 onClick={isMobile ? onCloseMobile : undefined}
                 title={isCompact ? item.label : undefined}
                 className={cn(
@@ -199,7 +233,6 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop Sticky Sidebar */}
       <aside
         className={cn(
           "hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200",
@@ -209,7 +242,6 @@ export function Sidebar({
         {renderContent(false)}
       </aside>
 
-      {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div

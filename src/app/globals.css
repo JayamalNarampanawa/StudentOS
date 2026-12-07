@@ -30,6 +30,19 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .skeleton-shimmer {
+    animation: none !important;
+  }
+}
+
 html,
 body {
   margin: 0;
@@ -51,6 +64,27 @@ body {
   border: 1px solid var(--border-default);
   border-radius: 18px;
   box-shadow: var(--shadow-card);
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #eeece6 25%, #f7f6f2 50%, #eeece6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Smooth momentum scrolling for overflow containers */
+.scroll-smooth-touch {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Subtle custom scrollbars */

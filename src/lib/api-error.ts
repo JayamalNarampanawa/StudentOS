@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 
 export class ApiError extends Error {
@@ -16,6 +16,14 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
     this.details = details;
+  }
+}
+
+export async function parseJsonBody<T = unknown>(req: NextRequest): Promise<T> {
+  try {
+    return (await req.json()) as T;
+  } catch {
+    throw new ApiError(400, "Invalid JSON request body.", "INVALID_JSON");
   }
 }
 

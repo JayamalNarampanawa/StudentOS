@@ -80,7 +80,7 @@ export function Modal({
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          <div className="flex-1 overflow-y-auto scroll-smooth-touch px-6 py-5">{children}</div>
           {footer && (
             <div className="border-t border-[#f0eee8] bg-[#faf9f6] px-6 py-3.5 flex items-center justify-end gap-2.5">
               {footer}
@@ -130,7 +130,7 @@ export function Modal({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        <div className="overflow-y-auto scroll-smooth-touch px-6 py-5">{children}</div>
 
         {footer && (
           <div className="border-t border-[#f0eee8] bg-[#faf9f6] px-6 py-3.5 rounded-b-2xl flex items-center justify-end gap-2.5">

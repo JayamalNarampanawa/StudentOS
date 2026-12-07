@@ -7,6 +7,7 @@ import { useData } from "@/context/DataContext";
 import { UserRole } from "@/types";
 import { Sidebar } from "./Sidebar";
 import { TopNav } from "./TopNav";
+import { AppShellSkeleton } from "@/components/ui/Skeleton";
 
 interface AppShellProps {
   requiredRole: UserRole;
@@ -32,14 +33,7 @@ export function AppShell({ requiredRole, children }: AppShellProps) {
   }, [isReady, user, requiredRole, router]);
 
   if (!isReady || !user || user.role !== requiredRole) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f3ef]">
-        <div className="flex items-center gap-2.5 text-[13.5px] text-[#75787c]">
-          <span className="h-2 w-2 rounded-full bg-[#1d6b52] animate-pulse" />
-          <span>Loading workspace...</span>
-        </div>
-      </div>
-    );
+    return <AppShellSkeleton />;
   }
 
   const handleLogout = async () => {

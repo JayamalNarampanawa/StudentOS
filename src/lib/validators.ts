@@ -9,11 +9,33 @@ export const refreshSchema = z.object({
   refreshToken: z.string().min(10).optional(),
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Current password is required."),
+    newPassword: z
+      .string()
+      .min(8, "New password must be at least 8 characters.")
+      .regex(/[A-Za-z]/, "New password must contain at least one letter.")
+      .regex(/[0-9]/, "New password must contain at least one number."),
+    confirmPassword: z.string().min(1, "Please confirm your new password."),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
 export const createStudentSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required.").max(80),
   lastName: z.string().trim().min(1, "Last name is required.").max(80),
-  email: z.string().trim().email("Valid institutional email is required.").toLowerCase(),
-  password: z.string().min(6, "Password must be at least 6 characters.").optional(),
+  email: z
+    .string()
+    .trim()
+    .email("Valid institutional email is required.")
+    .toLowerCase(),
+  password: z
+    .string()
+    .min(6, "Password must be at least 6 characters.")
+    .optional(),
   phone: z.string().trim().max(40).optional().default("Not provided"),
   department: z.string().trim().min(2, "Department is required.").max(100),
   cohort: z.string().trim().min(2, "Cohort is required.").max(50),
