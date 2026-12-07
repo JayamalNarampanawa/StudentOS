@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Award, Clock, UserCircle, Search } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -11,9 +11,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { useAuth } from "@/context/AuthContext";
-import { useData } from "@/context/DataContext";
-import { Course, Enrollment } from "@/types";
+import { apiFetch } from "@/lib/api-client";
+import { Course, Enrollment, Student } from "@/types";
 
 interface StudentCourseRow {
   enrollment: Enrollment;
@@ -21,44 +20,51 @@ interface StudentCourseRow {
 }
 
 export default function StudentCoursesPage() {
-  const { user } = useAuth();
-  const { students, courses, getStudentEnrollments } = useData();
+  const [student, setStudent] = useState<Student | null>(null);
+  const [rows, setRows] = useState<StudentCourseRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
 
-  const currentStudent = useMemo(
-    () =>
-      students.find(
-        (s) => s.id === user?.studentId || s.email === user?.email
-      ) ?? students[0],
-    [students, user]
-  );
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [profileRes, coursesRes] = await Promise.all([
+          apiFetch<{ data: Student }>("/api/student/me"),
+          apiFetch<{ data: StudentCourseRow[] }>("/api/student/courses"),
+        ]);
+        if (active) {
+          setStudent(profileRes.data);
+          setRows(coursesRes.data);
+        }
+      } catch {
+        // Handled by empty state
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const courseRows = useMemo<StudentCourseRow[]>(() => {
-    if (!currentStudent) return [];
-    const enrolled = getStudentEnrollments(currentStudent.id);
-    const items = enrolled
-      .map((enrollment) => {
-        const course = courses.find((c) => c.id === enrollment.courseId);
-        return course ? { enrollment, course } : null;
-      })
-      .filter((x): x is StudentCourseRow => x !== null);
-
+  const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
+    if (!q) return rows;
+    return rows.filter(
       ({ course }) =>
         course.code.toLowerCase().includes(q) ||
         course.title.toLowerCase().includes(q) ||
         course.instructor.toLowerCase().includes(q)
     );
-  }, [currentStudent, getStudentEnrollments, courses, query]);
+  }, [rows, query]);
 
   const totalCredits = useMemo(
     () =>
-      courseRows
+      rows
         .filter((r) => r.enrollment.status !== "DROPPED")
         .reduce((acc, r) => acc + r.course.credits, 0),
-    [courseRows]
+    [rows]
   );
 
   const columns: Column<StudentCourseRow>[] = [
@@ -73,7 +79,9 @@ export default function StudentCoursesPage() {
             </span>
             <span className="font-medium text-[#1c1d1f]">{course.title}</span>
           </div>
-          <p className="mt-0.5 text-[12px] text-[#71717a]">{course.department}</p>
+          <p className="mt-0.5 text-[12px] text-[#75787c]">
+            {course.department}
+          </p>
         </div>
       ),
     },
@@ -81,7 +89,7 @@ export default function StudentCoursesPage() {
       key: "instructor",
       header: "Instructor",
       render: ({ course }) => (
-        <span className="text-[#18181b] whitespace-nowrap">
+        <span className="text-[#1c1d1f] whitespace-nowrap">
           {course.instructor}
         </span>
       ),
@@ -90,7 +98,7 @@ export default function StudentCoursesPage() {
       key: "schedule",
       header: "Schedule",
       render: ({ course }) => (
-        <span className="text-[12.5px] text-[#52525b] whitespace-nowrap tabular-nums">
+        <span className="text-[12.5px] text-[#5c5f62] whitespace-nowrap tabular-nums">
           {course.schedule}
         </span>
       ),
@@ -100,7 +108,7 @@ export default function StudentCoursesPage() {
       header: "Credits",
       align: "center",
       render: ({ course }) => (
-        <span className="tabular-nums font-medium text-[#18181b]">
+        <span className="tabular-nums font-medium text-[#1c1d1f]">
           {course.credits}
         </span>
       ),
@@ -111,9 +119,9 @@ export default function StudentCoursesPage() {
       render: ({ enrollment }) => (
         <div className="w-28 space-y-1">
           <div className="flex items-center justify-between text-[12px] tabular-nums">
-            <span className="text-[#52525b]">{enrollment.progress}%</span>
+            <span className="text-[#5c5f62]">{enrollment.progress}%</span>
             {enrollment.grade && (
-              <span className="font-medium text-[#18181b]">
+              <span className="font-medium text-[#1c1d1f]">
                 {enrollment.grade}
               </span>
             )}
@@ -138,8 +146,8 @@ export default function StudentCoursesPage() {
   return (
     <AppShell requiredRole="STUDENT">
       <PageHeader
-        title={`Welcome back, ${currentStudent?.firstName ?? "Student"}`}
-        meta={currentStudent?.studentCode}
+        title={`Welcome back, ${student?.firstName ?? "Student"}`}
+        meta={student?.studentCode}
         description="Review your current semester courses, schedules, and academic standing."
         actions={
           <Link href="/student/profile">
@@ -154,28 +162,28 @@ export default function StudentCoursesPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="Enrolled Courses"
-          value={courseRows.length}
+          value={loading ? "—" : rows.length}
           icon={<BookOpen className="h-[18px] w-[18px]" />}
           iconTone="peach"
           trend="Fall 2026"
           trendTone="peach"
-          helper={currentStudent?.department}
+          helper={student?.department}
         />
         <StatCard
           label="Total Credits"
-          value={totalCredits}
+          value={loading ? "—" : totalCredits}
           icon={<Clock className="h-[18px] w-[18px]" />}
           iconTone="charcoal"
           trend="Full-time load"
           trendTone="neutral"
-          helper={currentStudent?.cohort}
+          helper={student?.cohort}
         />
         <StatCard
           label="Cumulative GPA"
-          value={currentStudent ? currentStudent.gpa.toFixed(2) : "—"}
+          value={student ? student.gpa.toFixed(2) : "—"}
           icon={<Award className="h-[18px] w-[18px]" />}
           iconTone="emerald"
-          trend={`${currentStudent?.attendanceRate ?? 0}% attendance`}
+          trend={`${student?.attendanceRate ?? 0}% attendance`}
           trendTone="positive"
           helper="Good standing"
         />
@@ -185,10 +193,10 @@ export default function StudentCoursesPage() {
       <section className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-[15px] font-medium text-[#18181b]">
+            <h2 className="text-[15px] font-medium text-[#1c1d1f]">
               My Enrolled Courses
             </h2>
-            <p className="text-[12.5px] text-[#71717a]">
+            <p className="text-[12.5px] text-[#75787c]">
               Active courses assigned to your academic record
             </p>
           </div>
@@ -202,25 +210,31 @@ export default function StudentCoursesPage() {
 
         <DataTable
           columns={columns}
-          data={courseRows}
+          data={filteredRows}
           rowKey={(row) => row.enrollment.id}
           emptyState={
-            <EmptyState
-              icon={<Search className="h-5 w-5" />}
-              title="No matching courses"
-              description={
-                query
-                  ? "No enrolled courses match your search query."
-                  : "You are not currently enrolled in any courses."
-              }
-              action={
-                query ? (
-                  <Button variant="secondary" onClick={() => setQuery("")}>
-                    Clear search
-                  </Button>
-                ) : undefined
-              }
-            />
+            loading ? (
+              <div className="py-14 text-center text-[13.5px] text-[#75787c]">
+                Loading your courses...
+              </div>
+            ) : (
+              <EmptyState
+                icon={<Search className="h-5 w-5" />}
+                title="No matching courses"
+                description={
+                  query
+                    ? "No enrolled courses match your search query."
+                    : "You are not currently enrolled in any courses."
+                }
+                action={
+                  query ? (
+                    <Button variant="secondary" onClick={() => setQuery("")}>
+                      Clear search
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )
           }
         />
       </section>

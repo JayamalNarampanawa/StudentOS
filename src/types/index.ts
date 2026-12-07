@@ -15,6 +15,34 @@ export interface AuthUser {
   title?: string;
 }
 
+export interface Course {
+  id: string;
+  code: string;
+  title: string;
+  department: string;
+  instructor: string;
+  credits: number;
+  capacity: number;
+  schedule: string;
+  semester: string;
+  status: CourseStatus;
+  description: string;
+  enrolledCount?: number;
+  enrollments?: Enrollment[];
+}
+
+export interface Enrollment {
+  id: string;
+  studentId: string;
+  courseId: string;
+  enrolledAt: string;
+  status: EnrollmentStatus;
+  grade?: string;
+  progress: number;
+  course?: Course;
+  student?: Student;
+}
+
 export interface Student {
   id: string;
   studentCode: string;
@@ -30,30 +58,7 @@ export interface Student {
   address: string;
   emergencyContact: string;
   enrolledAt: string;
-}
-
-export interface Course {
-  id: string;
-  code: string;
-  title: string;
-  department: string;
-  instructor: string;
-  credits: number;
-  capacity: number;
-  schedule: string;
-  semester: string;
-  status: CourseStatus;
-  description: string;
-}
-
-export interface Enrollment {
-  id: string;
-  studentId: string;
-  courseId: string;
-  enrolledAt: string;
-  status: EnrollmentStatus;
-  grade?: string;
-  progress: number;
+  enrollments?: Enrollment[];
 }
 
 export interface ActivityItem {
@@ -61,5 +66,12 @@ export interface ActivityItem {
   action: string;
   subject: string;
   timestamp: string;
-  category: "enrollment" | "student" | "course";
+  category: "enrollment" | "student" | "course" | "auth";
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }

@@ -1,7 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { AuthUser } from "@/types";
+import { apiFetch, ApiClientError } from "@/lib/api-client";
 
 interface LoginResult {
   ok: boolean;
@@ -11,148 +18,76 @@ interface LoginResult {
 
 interface AuthContextValue {
   user: AuthUser | null;
-  accessToken: string | null;
   isReady: boolean;
   login: (email: string, password: string) => Promise<LoginResult>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   updateCurrentUser: (patch: Partial<AuthUser>) => void;
 }
 
-const STORAGE_KEY = "studentos_auth_v1";
-
-const DEMO_ACCOUNTS: Array<{
-  email: string;
-  password: string;
-  user: AuthUser;
-}> = [
-  {
-    email: "admin@studentos.edu",
-    password: "Admin@123",
-    user: {
-      id: "usr-admin-1",
-      name: "Dr. Kavinda Silva",
-      email: "admin@studentos.edu",
-      role: "ADMIN",
-      title: "Academic Registrar",
-    },
-  },
-  {
-    email: "amara.perera@studentos.edu",
-    password: "Student@123",
-    user: {
-      id: "usr-stu-1",
-      name: "Amara Perera",
-      email: "amara.perera@studentos.edu",
-      role: "STUDENT",
-      studentId: "stu-1",
-      title: "Computer Science · Fall 2025",
-    },
-  },
-];
-
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-
-function createMockJwt(user: AuthUser): string {
-  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const payload = btoa(
-    JSON.stringify({
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 900,
-    })
-  );
-  return `${header}.${payload}.studentos-session`;
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
 
-  useEffect(() => {
+  const refreshUser = useCallback(async () => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          user: AuthUser;
-          accessToken: string;
-        };
-        if (parsed?.user && parsed?.accessToken) {
-          setUser(parsed.user);
-          setAccessToken(parsed.accessToken);
-        }
-      }
+      const data = await apiFetch<{ user: AuthUser }>("/api/auth/me");
+      setUser(data.user);
     } catch {
-      // Ignore malformed storage
+      setUser(null);
     } finally {
       setIsReady(true);
     }
   }, []);
 
-  const persistSession = useCallback(
-    (nextUser: AuthUser | null, token: string | null) => {
-      if (nextUser && token) {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ user: nextUser, accessToken: token })
+  useEffect(() => {
+    void refreshUser();
+  }, [refreshUser]);
+
+  const login = useCallback(
+    async (email: string, password: string): Promise<LoginResult> => {
+      try {
+        const data = await apiFetch<{ user: AuthUser }>(
+          "/api/auth/login",
+          {
+            method: "POST",
+            body: JSON.stringify({ email: email.trim(), password }),
+          },
+          false
         );
-      } else {
-        localStorage.removeItem(STORAGE_KEY);
+        setUser(data.user);
+        setIsReady(true);
+        return { ok: true, user: data.user };
+      } catch (err) {
+        const message =
+          err instanceof ApiClientError
+            ? err.message
+            : "Unable to sign in. Please try again.";
+        return { ok: false, error: message };
       }
     },
     []
   );
 
-  const login = useCallback(
-    async (email: string, password: string): Promise<LoginResult> => {
-      // Small realistic delay for form feedback
-      await new Promise((r) => setTimeout(r, 250));
-      const normalized = email.trim().toLowerCase();
-      const match = DEMO_ACCOUNTS.find(
-        (acc) => acc.email.toLowerCase() === normalized && acc.password === password
-      );
+  const logout = useCallback(async () => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" }, false);
+    } catch {
+      // Clear local session regardless of network outcome
+    } finally {
+      setUser(null);
+    }
+  }, []);
 
-      if (!match) {
-        return {
-          ok: false,
-          error: "Invalid email or password. Use one of the demo accounts below.",
-        };
-      }
-
-      const token = createMockJwt(match.user);
-      setUser(match.user);
-      setAccessToken(token);
-      persistSession(match.user, token);
-      return { ok: true, user: match.user };
-    },
-    [persistSession]
-  );
-
-  const logout = useCallback(() => {
-    setUser(null);
-    setAccessToken(null);
-    persistSession(null, null);
-  }, [persistSession]);
-
-  const updateCurrentUser = useCallback(
-    (patch: Partial<AuthUser>) => {
-      setUser((prev) => {
-        if (!prev) return prev;
-        const updated = { ...prev, ...patch };
-        if (accessToken) {
-          persistSession(updated, accessToken);
-        }
-        return updated;
-      });
-    },
-    [accessToken, persistSession]
-  );
+  const updateCurrentUser = useCallback((patch: Partial<AuthUser>) => {
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+  }, []);
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, isReady, login, logout, updateCurrentUser }}
+      value={{ user, isReady, login, logout, refreshUser, updateCurrentUser }}
     >
       {children}
     </AuthContext.Provider>
