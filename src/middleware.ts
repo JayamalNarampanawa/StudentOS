@@ -5,7 +5,13 @@ import {
   verifyAccessToken,
 } from "@/lib/jwt";
 
-const ADMIN_ROUTES = ["/dashboard", "/students", "/courses"];
+const ADMIN_ROUTES = [
+  "/dashboard",
+  "/students",
+  "/courses",
+  "/enrollments",
+  "/audit-logs",
+];
 const STUDENT_ROUTES = ["/student"];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
@@ -38,10 +44,8 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // Protected routes: require valid access token or valid refresh session
   if (!payload) {
     if (refreshToken) {
-      // Allow shell to mount so AuthContext can silently refresh the expired access token
       return NextResponse.next();
     }
     const loginUrl = new URL("/login", req.url);
@@ -49,7 +53,6 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Server-side Role-Based Access Control on protected pages
   if (isAdminRoute && payload.role !== "ADMIN") {
     return NextResponse.redirect(new URL("/student", req.url));
   }
@@ -67,6 +70,8 @@ export const config = {
     "/dashboard/:path*",
     "/students/:path*",
     "/courses/:path*",
+    "/enrollments/:path*",
+    "/audit-logs/:path*",
     "/student/:path*",
   ],
 };

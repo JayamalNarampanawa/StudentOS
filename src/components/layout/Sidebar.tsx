@@ -7,6 +7,8 @@ import {
   LayoutGrid,
   Users,
   BookOpen,
+  ClipboardList,
+  Activity,
   UserCircle,
   LogOut,
   PanelLeftClose,
@@ -47,6 +49,16 @@ const adminNavItems: NavItem[] = [
     label: "Courses",
     href: "/courses",
     icon: <BookOpen className="h-[18px] w-[18px]" />,
+  },
+  {
+    label: "Enrollments",
+    href: "/enrollments",
+    icon: <ClipboardList className="h-[18px] w-[18px]" />,
+  },
+  {
+    label: "Activity Log",
+    href: "/audit-logs",
+    icon: <Activity className="h-[18px] w-[18px]" />,
   },
 ];
 
@@ -199,7 +211,6 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop Sticky Sidebar */}
       <aside
         className={cn(
           "hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200",
@@ -209,7 +220,6 @@ export function Sidebar({
         {renderContent(false)}
       </aside>
 
-      {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
