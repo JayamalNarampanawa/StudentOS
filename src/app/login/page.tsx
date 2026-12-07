@@ -1,16 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Eye,
   EyeOff,
   GraduationCap,
   ArrowRight,
-  ShieldCheck,
-  User,
   CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
@@ -54,23 +52,12 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemo = (role: "ADMIN" | "STUDENT") => {
-    setError(null);
-    if (role === "ADMIN") {
-      setEmail("admin@studentos.edu");
-      setPassword("Admin@123");
-    } else {
-      setEmail("amara.perera@studentos.edu");
-      setPassword("Student@123");
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#f4f3ef] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-[920px] rounded-[24px] border border-[#eae8e1] bg-white p-3 shadow-[0_12px_36px_-12px_rgba(28,29,31,0.08)] grid grid-cols-1 md:grid-cols-12 gap-3">
-        {/* Left Warm Institutional Panel (matching Dashboard Hero) */}
+        {/* Left Warm Institutional Panel */}
         <div
-          className="md:col-span-5 rounded-[18px] p-7 text-white flex flex-col justify-between min-h-[260px] md:min-h-[500px]"
+          className="md:col-span-5 rounded-[18px] p-7 text-white flex flex-col justify-between min-h-[260px] md:min-h-[480px]"
           style={{
             background:
               "linear-gradient(150deg, #b88a64 0%, #7d9276 48%, #26604b 100%)",
@@ -106,7 +93,7 @@ export default function LoginPage() {
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-[#fdf1e8] shrink-0" />
-              <span>YMBA FutureGen Technical Assessment</span>
+              <span>Encrypted JWT session protection</span>
             </div>
           </div>
         </div>
@@ -169,7 +156,7 @@ export default function LoginPage() {
               }
             />
 
-            <div className="pt-1">
+            <div className="pt-2">
               <Button
                 type="submit"
                 variant="primary"
@@ -184,57 +171,12 @@ export default function LoginPage() {
             </div>
           </form>
 
-          {/* Demo Account Cards */}
-          <div className="mt-6 border-t border-[#f0eee8] pt-5">
-            <p className="text-[12px] font-medium text-[#75787c] mb-2.5">
-              Quick Demo Access
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => fillDemo("ADMIN")}
-                className="flex items-center gap-3 rounded-2xl border border-[#eae8e1] bg-[#faf9f6] p-3 text-left hover:border-[#d8d5cc] hover:bg-[#f5f3ee] transition-colors cursor-pointer"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e7f3ee] text-[#1d6b52]">
-                  <ShieldCheck className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-[12.5px] font-semibold text-[#1c1d1f]">
-                    Admin Console
-                  </span>
-                  <span className="block text-[11px] text-[#75787c] truncate">
-                    admin@studentos.edu
-                  </span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fillDemo("STUDENT")}
-                className="flex items-center gap-3 rounded-2xl border border-[#eae8e1] bg-[#faf9f6] p-3 text-left hover:border-[#d8d5cc] hover:bg-[#f5f3ee] transition-colors cursor-pointer"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fdf1e8] text-[#d97736]">
-                  <User className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-[12.5px] font-semibold text-[#1c1d1f]">
-                    Student Portal
-                  </span>
-                  <span className="block text-[11px] text-[#75787c] truncate">
-                    amara.perera@studentos.edu
-                  </span>
-                </div>
-              </button>
-            </div>
-            <div className="mt-4 flex items-center justify-between text-[12px] text-[#75787c]">
-              <span>Interactive OpenAPI Specification</span>
-              <Link
-                href="/docs"
-                className="font-medium text-[#1d6b52] hover:underline"
-              >
-                Swagger API Docs →
-              </Link>
-            </div>
+          <div className="mt-7 border-t border-[#f0eee8] pt-4 flex items-center gap-2 text-[12px] text-[#75787c]">
+            <ShieldCheck className="h-4 w-4 text-[#1d6b52] shrink-0" />
+            <span>
+              Protected by HttpOnly JWT sessions. Contact the Academic Registrar
+              if you need account access.
+            </span>
           </div>
         </div>
       </div>
