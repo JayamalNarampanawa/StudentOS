@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma, StudentStatus, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, requireAuth } from "@/lib/auth";
-import { handleApiError } from "@/lib/api-error";
+import { handleApiError, parseJsonBody } from "@/lib/api-error";
 import { recordAuditLog } from "@/lib/audit";
 import { serializeStudent } from "@/lib/serializers";
 import { createStudentSchema } from "@/lib/validators";
@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const admin = await requireAuth(req, ["ADMIN"]);
-    const body = await req.json();
+    const body = await parseJsonBody(req);
     const input = createStudentSchema.parse(body);
 
     const passwordHash = await hashPassword(input.password ?? "Student@123");
