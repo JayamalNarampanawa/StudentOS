@@ -12,6 +12,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV DOCKER_BUILD=1
 ENV DATABASE_URL="postgresql://postgres:postgres@localhost:5432/studentos?schema=public"
 ENV JWT_ACCESS_SECRET="build-time-access-secret-placeholder-32"
 ENV JWT_REFRESH_SECRET="build-time-refresh-secret-placeholder-32"
