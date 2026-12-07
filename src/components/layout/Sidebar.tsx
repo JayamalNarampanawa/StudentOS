@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { prefetchCached } from "@/lib/query-cache";
 import { UserRole } from "@/types";
 
 interface NavItem {
@@ -74,6 +75,16 @@ const studentNavItems: NavItem[] = [
     icon: <UserCircle className="h-[18px] w-[18px]" />,
   },
 ];
+
+const PREFETCH_ENDPOINT_MAP: Record<string, string> = {
+  "/dashboard": "/api/dashboard/stats",
+  "/students": "/api/students?page=1&limit=8",
+  "/courses": "/api/courses?page=1&limit=8",
+  "/enrollments": "/api/enrollments?page=1&limit=10",
+  "/audit-logs": "/api/audit-logs?limit=50",
+  "/student": "/api/student/courses",
+  "/student/profile": "/api/student/me",
+};
 
 export function Sidebar({
   role,
@@ -156,10 +167,16 @@ export function Sidebar({
         <nav className="flex-1 px-3.5 py-3 space-y-1.5" aria-label="Main navigation">
           {navItems.map((item) => {
             const active = isActive(item.href);
+            const prefetchTarget = PREFETCH_ENDPOINT_MAP[item.href];
+            const triggerPrefetch = () => {
+              if (prefetchTarget) prefetchCached(prefetchTarget);
+            };
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                onMouseEnter={triggerPrefetch}
+                onFocus={triggerPrefetch}
                 onClick={isMobile ? onCloseMobile : undefined}
                 title={isCompact ? item.label : undefined}
                 className={cn(
