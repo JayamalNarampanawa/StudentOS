@@ -93,3 +93,35 @@ export const updateEnrollmentSchema = z.object({
   grade: z.string().trim().max(10).nullable().optional(),
   progress: z.coerce.number().int().min(0).max(100).optional(),
 });
+
+export const createAnnouncementSchema = z.object({
+  title: z.string().trim().min(3, "Title is required.").max(140),
+  content: z.string().trim().min(5, "Content is required.").max(2000),
+  category: z.enum(["GENERAL", "ACADEMIC", "EXAM", "EVENT"]).optional().default("GENERAL"),
+  targetDepartment: z.string().trim().min(2).max(80).optional().default("ALL"),
+  pinned: z.boolean().optional().default(false),
+});
+
+export const updateAnnouncementSchema = createAnnouncementSchema.partial();
+
+export const attendanceEntrySchema = z.object({
+  studentId: z.string().trim().min(1, "Student ID is required."),
+  status: z.enum(["PRESENT", "ABSENT", "LATE", "EXCUSED"]),
+  note: z.string().trim().max(240).nullable().optional(),
+});
+
+export const batchAttendanceSchema = z.object({
+  courseId: z.string().trim().min(1, "Course ID is required."),
+  date: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format."),
+  records: z
+    .array(attendanceEntrySchema)
+    .min(1, "At least one attendance record is required.")
+    .max(500),
+});
+
+export const studentSelfEnrollSchema = z.object({
+  courseId: z.string().trim().min(1, "Course ID is required."),
+});

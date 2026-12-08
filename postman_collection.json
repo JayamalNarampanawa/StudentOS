@@ -211,6 +211,57 @@
             "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
             "url": "{{baseUrl}}/api/student/courses"
           }
+        },
+        {
+          "name": "Self-Enroll in Course",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseId\": \"<course-id>\"\n}"
+            },
+            "url": "{{baseUrl}}/api/student/enroll"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notices & Attendance",
+      "item": [
+        {
+          "name": "List Announcements",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/announcements?limit=20"
+          }
+        },
+        {
+          "name": "Publish Announcement (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Semester Advising Week\",\n  \"content\": \"Book faculty advising slots before Friday 5:00 PM.\",\n  \"category\": \"ACADEMIC\",\n  \"targetDepartment\": \"ALL\",\n  \"pinned\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/announcements"
+          }
+        },
+        {
+          "name": "Get Attendance Records",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/attendance?limit=50"
+          }
         }
       ]
     }

@@ -126,6 +126,37 @@ export const openApiSpec = {
           emergencyContact: { type: "string" },
         },
       },
+      AnnouncementInput: {
+        type: "object",
+        required: ["title", "content"],
+        properties: {
+          title: { type: "string", example: "Fall 2026 Mid-Term Schedule" },
+          content: { type: "string" },
+          category: { type: "string", enum: ["GENERAL", "ACADEMIC", "EXAM", "EVENT"] },
+          targetDepartment: { type: "string", example: "ALL" },
+          pinned: { type: "boolean", example: false },
+        },
+      },
+      BatchAttendanceInput: {
+        type: "object",
+        required: ["courseId", "date", "records"],
+        properties: {
+          courseId: { type: "string" },
+          date: { type: "string", example: "2026-10-14" },
+          records: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["studentId", "status"],
+              properties: {
+                studentId: { type: "string" },
+                status: { type: "string", enum: ["PRESENT", "ABSENT", "LATE", "EXCUSED"] },
+                note: { type: "string", nullable: true },
+              },
+            },
+          },
+        },
+      },
     },
   },
   paths: {
@@ -438,6 +469,107 @@ export const openApiSpec = {
         summary: "Get logged-in student's enrolled courses (Student role only)",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         responses: { "200": { description: "Student enrolled courses" } },
+      },
+    },
+    "/api/student/enroll": {
+      post: {
+        tags: ["Student Portal"],
+        summary: "Self-enroll into an open course with available seats (Student role only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["courseId"],
+                properties: { courseId: { type: "string" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "Enrolled in course" },
+          "409": { description: "Already enrolled, course unavailable, or course full" },
+        },
+      },
+    },
+    "/api/student/enroll/{id}": {
+      delete: {
+        tags: ["Student Portal"],
+        summary: "Drop an active enrollment owned by the logged-in student (Student role only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: {
+          "200": { description: "Enrollment dropped and course seat freed" },
+          "404": { description: "Enrollment not found" },
+        },
+      },
+    },
+    "/api/announcements": {
+      get: {
+        tags: ["Announcements"],
+        summary: "List campus notices (students only receive ALL or their own faculty)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [
+          { name: "category", in: "query", schema: { type: "string" } },
+          { name: "pinned", in: "query", schema: { type: "boolean" } },
+          { name: "limit", in: "query", schema: { type: "integer" } },
+        ],
+        responses: { "200": { description: "Announcements list" } },
+      },
+      post: {
+        tags: ["Announcements"],
+        summary: "Publish a campus or faculty notice (Admin only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/AnnouncementInput" } },
+          },
+        },
+        responses: { "201": { description: "Announcement published" } },
+      },
+    },
+    "/api/announcements/{id}": {
+      patch: {
+        tags: ["Announcements"],
+        summary: "Update or pin/unpin an announcement (Admin only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Announcement updated" } },
+      },
+      delete: {
+        tags: ["Announcements"],
+        summary: "Delete an announcement (Admin only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Announcement deleted" } },
+      },
+    },
+    "/api/attendance": {
+      get: {
+        tags: ["Attendance"],
+        summary: "Query attendance records (Admin: all/filtered; Student: own records only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [
+          { name: "courseId", in: "query", schema: { type: "string" } },
+          { name: "date", in: "query", schema: { type: "string", example: "2026-10-14" } },
+          { name: "studentId", in: "query", schema: { type: "string" } },
+        ],
+        responses: { "200": { description: "Attendance records" } },
+      },
+      post: {
+        tags: ["Attendance"],
+        summary: "Batch record course session attendance and recalculate student attendanceRate (Admin only)",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/BatchAttendanceInput" } },
+          },
+        },
+        responses: { "200": { description: "Attendance saved and student rates updated" } },
       },
     },
   },
