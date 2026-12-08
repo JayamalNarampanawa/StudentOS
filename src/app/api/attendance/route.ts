@@ -86,70 +86,82 @@ export async function POST(req: NextRequest) {
     const data = batchAttendanceSchema.parse(raw);
     const normalizedDate = parseUtcDate(data.date);
 
-    const result = await prisma.$transaction(async (tx) => {
-      const course = await tx.course.findUnique({
-        where: { id: data.courseId },
-        select: { id: true, code: true, title: true },
-      });
-      if (!course) {
-        throw new ApiError(404, "Course not found.", "NOT_FOUND");
-      }
+    const dedupedByStudent = new Map<
+      string,
+      { studentId: string; status: "PRESENT" | "ABSENT" | "LATE" | "EXCUSED"; note?: string | null }
+    >();
+    for (const entry of data.records) {
+      dedupedByStudent.set(entry.studentId, entry);
+    }
+    const entries = Array.from(dedupedByStudent.values());
+    const uniqueStudentIds = entries.map((entry) => entry.studentId);
 
-      const uniqueStudentIds = Array.from(
-        new Set(data.records.map((entry) => entry.studentId))
-      );
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const course = await tx.course.findUnique({
+          where: { id: data.courseId },
+          select: { id: true, code: true, title: true },
+        });
+        if (!course) {
+          throw new ApiError(404, "Course not found.", "NOT_FOUND");
+        }
 
-      for (const entry of data.records) {
-        await tx.attendanceRecord.upsert({
+        // Replace existing records for this session batch in two round-trips
+        await tx.attendanceRecord.deleteMany({
           where: {
-            studentId_courseId_date: {
-              studentId: entry.studentId,
-              courseId: data.courseId,
-              date: normalizedDate,
-            },
+            courseId: data.courseId,
+            date: normalizedDate,
+            studentId: { in: uniqueStudentIds },
           },
-          update: {
-            status: entry.status,
-            note: entry.note?.trim() || null,
-            recordedBy: auth.name,
-          },
-          create: {
+        });
+
+        await tx.attendanceRecord.createMany({
+          data: entries.map((entry) => ({
             studentId: entry.studentId,
             courseId: data.courseId,
             date: normalizedDate,
             status: entry.status,
             note: entry.note?.trim() || null,
             recordedBy: auth.name,
-          },
+          })),
         });
-      }
 
-      // Recalculate each affected student's cumulative attendanceRate
-      for (const studentId of uniqueStudentIds) {
-        const allForStudent = await tx.attendanceRecord.findMany({
-          where: { studentId },
-          select: { status: true },
+        // Recalculate each affected student's cumulative attendanceRate in one query
+        const allForStudents = await tx.attendanceRecord.findMany({
+          where: { studentId: { in: uniqueStudentIds } },
+          select: { studentId: true, status: true },
         });
-        if (allForStudent.length > 0) {
-          const score = allForStudent.reduce((sum, r) => {
-            if (r.status === "PRESENT" || r.status === "EXCUSED") return sum + 1;
-            if (r.status === "LATE") return sum + 0.5;
-            return sum;
-          }, 0);
-          const rate = Math.round((score / allForStudent.length) * 100);
-          await tx.student.update({
-            where: { id: studentId },
-            data: { attendanceRate: rate },
-          });
+
+        const grouped = new Map<string, Array<{ status: string }>>();
+        for (const rec of allForStudents) {
+          const list = grouped.get(rec.studentId) ?? [];
+          list.push({ status: rec.status });
+          grouped.set(rec.studentId, list);
         }
-      }
 
-      return {
-        course,
-        updatedCount: data.records.length,
-        affectedStudents: uniqueStudentIds.length,
-      };
-    });
+        await Promise.all(
+          Array.from(grouped.entries()).map(([studentId, recs]) => {
+            const score = recs.reduce((sum, r) => {
+              if (r.status === "PRESENT" || r.status === "EXCUSED") return sum + 1;
+              if (r.status === "LATE") return sum + 0.5;
+              return sum;
+            }, 0);
+            const rate = Math.round((score / recs.length) * 100);
+            return tx.student.update({
+              where: { id: studentId },
+              data: { attendanceRate: rate },
+            });
+          })
+        );
+
+        return {
+          course,
+          updatedCount: entries.length,
+          affectedStudents: uniqueStudentIds.length,
+        };
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     await recordAuditLog({
       actorId: auth.sub,
