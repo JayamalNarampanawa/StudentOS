@@ -10,6 +10,8 @@ const ADMIN_ROUTES = [
   "/students",
   "/courses",
   "/enrollments",
+  "/attendance",
+  "/announcements",
   "/audit-logs",
 ];
 const STUDENT_ROUTES = ["/student"];
@@ -71,6 +73,8 @@ export const config = {
     "/students/:path*",
     "/courses/:path*",
     "/enrollments/:path*",
+    "/attendance/:path*",
+    "/announcements/:path*",
     "/audit-logs/:path*",
     "/student/:path*",
   ],

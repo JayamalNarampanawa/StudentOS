@@ -36,6 +36,8 @@ function getRouteHeading(pathname: string, role: AuthUser["role"]): string {
   if (pathname.startsWith("/students")) return "Students";
   if (pathname.startsWith("/courses")) return "Courses";
   if (pathname.startsWith("/enrollments")) return "Enrollments";
+  if (pathname.startsWith("/attendance")) return "Attendance";
+  if (pathname.startsWith("/announcements")) return "Notices & Announcements";
   if (pathname.startsWith("/audit-logs")) return "Activity Log";
   if (pathname.startsWith("/student/profile")) return "My Profile";
   if (pathname.startsWith("/student")) return "My Courses";
