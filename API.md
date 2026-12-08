@@ -192,3 +192,38 @@ Updates only editable personal fields (`firstName`, `lastName`, `phone`, `addres
 
 #### `GET /api/student/courses`
 Returns the authenticated student's enrolled courses with progress and grades.
+
+#### `POST /api/student/enroll`
+Self-enrolls the authenticated active student into an `OPEN` course with available capacity (`201 Created`, or `409 Conflict` if full/already enrolled).
+- **Body**: `{ "courseId": "..." }`
+
+#### `DELETE /api/student/enroll/:id`
+Drops an active (`ENROLLED`) enrollment owned by the authenticated student and frees a seat (`OPEN` if previously `FULL`).
+
+---
+
+### 8. Announcements & Campus Notices
+
+#### `GET /api/announcements` (`ADMIN` or `STUDENT`)
+Lists notices ordered by `pinned DESC, createdAt DESC`. Students automatically receive only `ALL` notices and notices targeting their enrolled `department`.
+- **Query Params**: `category` (`GENERAL` | `ACADEMIC` | `EXAM` | `EVENT`), `pinned` (`true`), `limit` (default `20`, max `50`)
+
+#### `POST /api/announcements` (`ADMIN` only)
+Creates and publishes a new notice (`201 Created`).
+
+#### `PATCH /api/announcements/:id` (`ADMIN` only)
+Updates title, content, category, target department, or pin state.
+
+#### `DELETE /api/announcements/:id` (`ADMIN` only)
+Deletes an announcement.
+
+---
+
+### 9. Attendance Tracking
+
+#### `GET /api/attendance` (`ADMIN` or `STUDENT`)
+Retrieves attendance records. `ADMIN` can filter by `courseId`, `date` (`YYYY-MM-DD`), and `studentId`; `STUDENT` receives only their own records.
+
+#### `POST /api/attendance` (`ADMIN` only)
+Upserts batch session attendance for a `courseId` and `date` inside a database transaction and recalculates each affected student's cumulative `attendanceRate`.
+- **Body**: `{ "courseId": "...", "date": "2026-10-14", "records": [{ "studentId": "...", "status": "PRESENT", "note": null }] }`

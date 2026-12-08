@@ -6,6 +6,10 @@ export type CourseStatus = "OPEN" | "FULL" | "DRAFT" | "ARCHIVED";
 
 export type EnrollmentStatus = "ENROLLED" | "COMPLETED" | "DROPPED";
 
+export type AnnouncementCategory = "GENERAL" | "ACADEMIC" | "EXAM" | "EVENT";
+
+export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -74,4 +78,33 @@ export interface PaginationMeta {
   limit: number;
   total: number;
   totalPages: number;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  content: string;
+  category: AnnouncementCategory;
+  targetDepartment: string;
+  pinned: boolean;
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  studentId: string;
+  courseId: string;
+  date: string;
+  status: AttendanceStatus;
+  note?: string | null;
+  recordedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  student?: Pick<
+    Student,
+    "id" | "studentCode" | "firstName" | "lastName" | "department" | "attendanceRate"
+  >;
+  course?: Pick<Course, "id" | "code" | "title" | "department">;
 }

@@ -11,13 +11,15 @@ Full-stack Next.js (App Router, TypeScript, Tailwind CSS), Prisma ORM, and Postg
   - Sliding-window rate limiting on auth endpoints (`429 Too Many Requests`), CSRF same-origin enforcement on cookie mutations, and hardened security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`).
   - Server-enforced Role-Based Access Control (`ADMIN`, `STUDENT`) across Next.js middleware and all API route handlers.
 - **Admin Console**:
-  - **Overview (`/dashboard`)**: Live KPI statistics, enrollment & completion trend chart, department distribution, academic calendar, and recent student records.
+  - **Overview (`/dashboard`)**: Live KPI statistics, enrollment & completion trend chart, department distribution, academic calendar, pinned campus notices, and recent student records.
   - **Students (`/students`)**: Server-side search, department/status filters, pagination, CSV export, create/edit student modal, delete confirmation, and slide-over enrollment drawer.
   - **Courses (`/courses`)**: Server-side search, department/status filters, seat capacity tracking, create/edit/delete courses, and slide-over student roster enrollment manager.
   - **Enrollments & Grades (`/enrollments`)**: Manage student-course enrollments, update academic progress and letter grades, filter by course/status, and export CSV.
+  - **Attendance Roll Call (`/attendance`)**: Course and session date attendance marker (`Present`, `Late`, `Absent`, `Excused`) that transactionally recalculates student attendance rates.
+  - **Notices & Announcements (`/announcements`)**: Publish, pin, categorize, and target campus or faculty-specific announcements.
   - **Activity Log (`/audit-logs`)**: Searchable and filterable system audit trail tracked in PostgreSQL (`AuditLog`).
 - **Student Portal**:
-  - **My Courses (`/student`)**: Personal academic standing, enrolled courses with slide-over syllabus drawer, progress, grades, and open Course Catalog browser.
+  - **My Courses, Self-Enrollment & Timetable (`/student`)**: Personal academic standing, department-filtered campus notices, self-service enroll/drop into open courses, Mon–Fri **Weekly Timetable** grid, slide-over syllabus drawer, and printable/CSV **Academic Transcript**.
   - **My Profile (`/student/profile`)**: View institutional records, update personal contact details (`PATCH /api/student/me`), and change password.
 - **Interactive API Documentation & CI**:
   - Interactive Swagger UI at `/docs` and OpenAPI 3.0.3 JSON at `/api/docs/openapi.json`.

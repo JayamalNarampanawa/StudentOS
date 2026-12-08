@@ -31,6 +31,20 @@ enum EnrollmentStatus {
   DROPPED
 }
 
+enum AnnouncementCategory {
+  GENERAL
+  ACADEMIC
+  EXAM
+  EVENT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -65,7 +79,8 @@ model Student {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
-  enrollments Enrollment[]
+  enrollments       Enrollment[]
+  attendanceRecords AttendanceRecord[]
 
   @@index([department])
   @@index([status])
@@ -86,7 +101,8 @@ model Course {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
-  enrollments Enrollment[]
+  enrollments       Enrollment[]
+  attendanceRecords AttendanceRecord[]
 
   @@index([department])
   @@index([status])
@@ -106,6 +122,39 @@ model Enrollment {
   @@unique([studentId, courseId])
   @@index([studentId])
   @@index([courseId])
+}
+
+model AttendanceRecord {
+  id         String           @id @default(cuid())
+  studentId  String
+  student    Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId   String
+  course     Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  date       DateTime
+  status     AttendanceStatus @default(PRESENT)
+  note       String?
+  recordedBy String
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([studentId, courseId, date])
+  @@index([courseId, date])
+  @@index([studentId])
+}
+
+model Announcement {
+  id               String               @id @default(cuid())
+  title            String
+  content          String
+  category         AnnouncementCategory @default(GENERAL)
+  targetDepartment String               @default("ALL")
+  pinned           Boolean              @default(false)
+  authorName       String
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([pinned, createdAt])
+  @@index([targetDepartment])
 }
 
 model RefreshToken {
